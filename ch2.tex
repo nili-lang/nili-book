@@ -277,6 +277,7 @@ func main() {
 main.nili:4:17: error: mismatched types int and float
  4 |     print(count * price);
    |                 ^
+   = help: numbers never convert by themselves, write float(...) around the int
 \end{prints}
 
 To convert a value, use the name of the type like a function:

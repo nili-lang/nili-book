@@ -188,11 +188,49 @@ Where no type is given it is |float|, and so is the result. Angles are in radian
 eprint(text: str)                  a line on the standard error output
 exit(code: int)                    ends the program at once
 env(name: str) -> Option[String]   a variable of the environment
-shell(command: str) -> int         runs a command
+shell(command: str) -> int         runs a command, its exit code
+run(program: str, args: &Vec[String], input: str) -> Result[Output, String]
+                                   runs a program, no shell between
+is_windows() -> bool
 now_ms() -> int                    milliseconds since 1970
 \end{plain}
 
-|exit| writes out what has been printed, but runs no |defer|. |shell| returns what the C function |system| does: 0 for success, and on Linux and macOS the exit code of the command times 256 otherwise.
+|exit| writes out what has been printed, but runs no |defer|. |shell| gives the exit code of the command, and 128 and the number of the signal for one that a signal ended. |run| gives the program its arguments as they are and |input| as its standard input. An |Output| has |code|, |out| and |err|, the exit code and what the program wrote to its two outputs. A program that can't be found gives a code that isn't 0, and |Err| is only for when nothing could be started.
+
+\section{\texttt{std.json}}
+
+\begin{plain}
+parse(text: str) -> Result[Json, String]
+write(v: &Json) -> String               compact, keys sorted
+quote(text: str) -> String              a JSON string, quotes and all
+
+text_at(v: &Json, path: str) -> Option[String]
+number_at(v: &Json, path: str) -> Option[float]
+int_at(v: &Json, path: str) -> Option[int]
+bool_at(v: &Json, path: str) -> Option[bool]
+count_at(v: &Json, path: str) -> Option[int]    items or fields
+keys_at(v: &Json, path: str) -> Vec[String]     sorted
+has(v: &Json, path: str) -> bool
+write_at(v: &Json, path: str) -> Option[String] the value there as JSON
+
+enum Json { Null, Bool(bool), Number(float), Text(String),
+            List(Vec[Json]), Object(Map[String, Json]) }
+\end{plain}
+
+A path is keys and list positions separated by dots, like |"items.0.name"|, and |""| is the value itself. A key with a dot in it can't be reached by a path, only by a |match|. Numbers are |float|s, so whole numbers above $2^{53}$ lose digits. |parse| refuses nesting deeper than 500 levels and says where a text goes wrong.
+
+\section{\texttt{std.http}}
+
+\begin{plain}
+get(url: str, headers: &Vec[String]) -> Result[Response, String]
+post(url: str, headers: &Vec[String], body: str) -> Result[Response, String]
+request(method: str, url: str, headers: &Vec[String], body: str)
+                                     -> Result[Response, String]
+
+struct Response { status: int, body: String }
+\end{plain}
+
+A header is written |"Name: value"|. The requests are made by the |curl| program, which has to be installed; it follows redirects. Everything is handed to it through its standard input, so a key in a header never appears on a command line. |Err| means there was no answer; a 404 or a 500 is a |Response|.
 
 \section{\texttt{std.random}}
 
@@ -218,10 +256,14 @@ The C functions on which the modules above are built, such as |getenv| and |exit
 \begin{plain}
 nili run file.nili arguments           build and run
 nili build file.nili -o program        build
-nili -c file.nili                      only check
+nili check file.nili                   only check, -c does the same
+nili check --json file.nili            the errors as JSON
+nili test [--json] file.nili           run its test_ functions
 nili fmt files                         lay out source files
 nili fmt --check files                 only say which would change
 nili lsp                               language server for editors
+nili mcp                               a server for coding agents
+nili docs                              a short guide to the language
 nili -l file.nili                      show the LLVM code
 nili --version
 \end{plain}

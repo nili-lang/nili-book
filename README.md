@@ -23,7 +23,6 @@ python3 check.py path/to/nili
 python3 check.py path/to/nili ch5.tex
 ```
 
-The kernel in chapter 9 also needs `ld.lld` and `qemu-system-aarch64`, and a Nili newer than 0.3.0. Everything
-else works with 0.3.0.
+The examples need Nili 0.4.0 or newer, and the kernel in chapter 9 also needs `ld.lld` and `qemu-system-aarch64`.
 
 Found a mistake? Open an issue.

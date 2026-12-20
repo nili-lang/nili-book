@@ -572,6 +572,115 @@ Add character classes: |[abc]| for one of these characters, |[a-z]| for a range,
 It is enough to remember the last star seen. If something doesn't fit later, go back there and let it take one more character; going back to earlier stars can't help. Why not? Rewrite |fits| as a loop on this principle.
 \end{exercise}
 
+\section{Other Programs, JSON and the Web}
+
+A program does not have to do everything itself. |os.run| starts another one, hands it some text as its standard input, and gives back what it wrote and how it ended:\index{run@\texttt{os.run}}
+
+\begin{program}
+import std.os;
+
+func main() -> int {
+    mut args: Vec[String] = Vec.new();
+    args.push(String.from("-r"));
+    match os.run("sort", &args, "pear\napple\nfig\n") {
+        Ok(done) => {
+            print("exit code", done.code);
+            print(done.out.trim());
+        }
+        Err(e) => {
+            print("cannot run sort:", e);
+        }
+    }
+    return 0;
+}
+\end{program}
+\begin{prints}
+exit code 0
+pear
+fig
+apple
+\end{prints}
+
+The arguments reach the other program exactly as they are in the list. No shell looks at them first, so a file name with a space or a quote in it needs no special care. |done.err| holds what it wrote to its standard error output. A program that doesn't exist is not an |Err|: it ends with a code that isn't 0, and |err| says why. The |Err| is kept for the case where nothing could be started at all.
+
+Much of what programs say to each other today is written in JSON. |std.json| reads it into a |Json|, an enum with a variant for each kind of value: |Null|, |Bool|, |Number|, |Text|, |List| and |Object|.\index{JSON} Matching level by level would take one |match| per step down, so the module also reads values by a \emph{path}, the keys and list positions on the way to them, separated by dots:
+
+%% stdin {"city": "Ankara", "readings": [{"hour": 9, "temp": 3.5}, {"hour": 14, "temp": 11}, {"hour": 21, "temp": 6.5}]}
+\begin{program}
+import std.json;
+
+func main() -> int {
+    line = read_line().unwrap_or(String.new());
+    match json.parse(line) {
+        Ok(day) => {
+            city = json.text_at(&day, "city").unwrap_or(String.from("?"));
+            n = json.count_at(&day, "readings").unwrap_or(0);
+            mut sum = 0.0;
+            for i in 0..n {
+                hour = json.int_at(&day, f"readings.{i}.hour").unwrap_or(-1);
+                temp = json.number_at(&day, f"readings.{i}.temp").unwrap_or(0.0);
+                print(f"{city} {hour:2}:00 {temp:5.1}");
+                sum += temp;
+            }
+            mut summary: Map[String, json.Json] = Map.new();
+            summary.insert(String.from("city"), json.Json.Text(city));
+            summary.insert(String.from("mean"), json.Json.Number(sum / float(n)));
+            print(json.write(&json.Json.Object(summary)));
+            return 0;
+        }
+        Err(e) => {
+            print("not json:", e);
+            return 1;
+        }
+    }
+}
+\end{program}
+\begin{prints}
+Ankara  9:00   3.5
+Ankara 14:00  11.0
+Ankara 21:00   6.5
+{"city":"Ankara","mean":7}
+\end{prints}
+
+Each |_at| function gives an option, |None| when the path leads nowhere or to the wrong kind of value, so a reply that lacks a field is handled like any other missing thing. Going the other way, a |Json| is built from its variants and |json.write| turns it into text. The keys of an object come out sorted, so the same value always gives the same text, and a number with nothing after the point is written without one. All numbers are |float|s inside, which is exact for whole numbers up to $2^{53}$.
+
+A broken text is an |Err| that says what was wrong and where, like |not json: the end where a value should be at 1:33|. The parser also refuses values nested more than 500 deep, so a text from outside can't use up the stack.
+
+The two come together in |std.http|, which talks to web servers.\index{HTTP} It doesn't speak HTTP itself: it runs the |curl| program, which Linux, macOS and Windows have. A request gives back a |Response| with the |status| and the |body|:
+
+\begin{plain}
+import std.http;
+import std.json;
+
+func main() -> int {
+    mut headers: Vec[String] = Vec.new();
+    headers.push(String.from("Accept: application/json"));
+    match http.get("https://example.com/api/weather?city=ankara", &headers) {
+        Ok(r) => {
+            if r.status != 200 {
+                print("the server said", r.status);
+                return 1;
+            }
+            ...
+        }
+        Err(e) => {
+            print("no answer:", e);
+            return 1;
+        }
+    }
+}
+\end{plain}
+
+A status like 404 is an answer, so it is a |Response|. |Err| means that there was no answer at all, because the name could not be found or the server could not be reached. The headers and the body go to |curl| through its standard input and never stand on a command line, where other users of the machine could read a key in them. The program |examples/agent.nili| in Nili's source uses all three modules to hold a conversation with a language model that reads files and runs |nili check| on them.
+
+\begin{exercise}{wordsort}
+Write a function that sorts the words of a text with |os.run| and the |sort| program, and another that does it with |vec.sort|. Measure both with |os.now_ms|. From how many words on is the other program worth starting?
+\end{exercise}
+
+\begin{exercise}{jsonpretty}
+|json.write| puts everything on one line. Write |pretty(v: &json.Json) -> String|, which puts each item and field on a line of its own and indents them by two spaces a level.
+\end{exercise}
+
 \section{Random Numbers and Time}
 
 |std.random| makes random numbers from a \emph{seed}. The same seed always gives the same numbers, so a program that misbehaves can be made to do it again:\index{random numbers}

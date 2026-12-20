@@ -330,7 +330,7 @@ func main() {
 main.nili:3:18: error: cannot move String out of here, it owns memory
  3 |     first = names[0];
    |                  ^
-   = help: only a whole variable can be moved, take this part out with remove or pop instead
+   = help: take the item out with remove(i) or pop(), or keep a copy with .clone()
 \end{prints}
 
 There are several right ways, depending on what is meant. To take an item out, so that the list gets shorter, use |remove| or |pop|. To get a copy, use |clone|. To exchange items, there is |swap|. To just look, use |names[0]| directly wherever it is needed:

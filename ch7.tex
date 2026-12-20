@@ -347,3 +347,53 @@ The program stops at the first file it can't read. The real |cat| complains and 
 \begin{exercise}{catdash}
 Let a |-| among the arguments stand for the standard input.
 \end{exercise}
+
+\section{Testing}
+
+A function that works on the examples tried while writing it may still fail on others. Tests keep such examples around. In Nili a test is a function whose name begins with |test_| and that takes nothing. It passes when it returns and fails when it panics:\index{testing}\index{test@\texttt{nili test}}
+
+\begin{plain}
+// the one of three numbers that is neither the smallest nor the largest
+func median(a: int, b: int, c: int) -> int {
+    return max(min(a, b), c);
+}
+
+func test_all_equal() {
+    if median(5, 5, 5) != 5 {
+        panic("5, 5, 5");
+    }
+}
+
+func test_every_order() {
+    orders = [[1, 2, 3], [1, 3, 2], [2, 1, 3],
+              [2, 3, 1], [3, 1, 2], [3, 2, 1]];
+    for o in orders {
+        got = median(o[0], o[1], o[2]);
+        if got != 2 {
+            panic(f"{o[0]}, {o[1]}, {o[2]} gave {got}");
+        }
+    }
+}
+\end{plain}
+
+|nili test| builds the file and runs each test as a program of its own, so one that panics doesn't take the others with it:
+
+\begin{plain}
+$ nili test median.nili
+ok   test_all_equal
+FAIL test_every_order
+    panic at median.nili:18:13: 1, 2, 3 gave 3
+1 passed, 1 failed
+\end{plain}
+
+The exit code is 1 when a test failed, so a script can stop there. The panic message is the place to say what went in and what came out; ``wrong'' alone helps nobody. Here the second test finds the mistake, which the first, with all three numbers equal, could never show. The correct version keeps the smaller of the larger two:
+
+\begin{plain}
+return max(min(a, b), min(max(a, b), c));
+\end{plain}
+
+A file with a |main| can hold tests too. |nili test| puts its own |main| in, and the program's is kept under another name while the tests run. With |--json|, the results come out in a form that other programs can read; |nili check --json| does the same for the errors of the compiler.
+
+\begin{exercise}{testfirst}
+Write the tests for a function |roman(n: int) -> String|, which writes a number in Roman numerals, before writing the function. Which numbers must the tests try?
+\end{exercise}
