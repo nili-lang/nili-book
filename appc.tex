@@ -1,0 +1,1592 @@
+\chapter{Solutions to the Exercises}
+
+These are solutions to most of the exercises, though rarely the only ones. All of them have been compiled and run, with the input and the output shown where there is one. Where an exercise asks you to experiment or has an answer that is easy to see, there is none here. Functions come with a |main| that tries them out.
+
+\section*{Chapter 1}
+
+\solution{printargs}
+With nothing it prints an empty line. Two texts come out with a blank between them. At each |\n| a new line begins, and the one at the end is still added.
+
+\solution{reverse-stone}
+Since ranges only go upwards, count upwards and subtract:
+\begin{body}
+for i in 0..=4 {
+    time = 2.0 - float(i) * 0.5;
+    print(f"{time:4.1} {9.81 * time * time / 2.0:6.2}");
+}
+\end{body}
+\begin{prints}
+ 2.0  19.62
+ 1.5  11.04
+ 1.0   4.91
+ 0.5   1.23
+ 0.0   0.00
+\end{prints}
+
+\solution{temperature}
+\begin{program}
+KM_PER_MILE = 1.609344;
+
+func main() {
+    for i in 0..=10 {
+        km = float(i * 10);
+        print(f"{km:5.0} {km / KM_PER_MILE:6.1}");
+    }
+}
+\end{program}
+\begin{prints}
+    0    0.0
+   10    6.2
+   20   12.4
+   30   18.6
+   40   24.9
+   50   31.1
+   60   37.3
+   70   43.5
+   80   49.7
+   90   55.9
+  100   62.1
+\end{prints}
+
+\solution{wctest}
+Try what might count as blank for one and not for the other: several blanks in a row, blanks at the ends of a line, tabs, a line with nothing in it. On all of these they agree. The claim is still wrong. A carriage return in the middle of a line separates words for |words|, while the program that does it by hand knows only blanks and tabs.
+
+\solution{longwords}
+%% stdin a remarkable sentence contains
+%% stdin considerable words
+\begin{program}
+func main() {
+    mut n = 0;
+    while let Some(line) = read_line() {
+        for word in line.words() {
+            if len(word.chars()) > 6 {
+                n += 1;
+            }
+        }
+    }
+    print(n);
+}
+\end{program}
+\begin{prints}
+4
+\end{prints}
+
+\solution{numbered}
+\begin{plain}
+mut n = 0;
+while let Some(line) = read_line() {
+    n += 1;
+    print(f"{n:4} {line}");
+}
+\end{plain}
+
+\solution{histogram}
+Find the largest count first. Then the bar for |counts[i]| has |counts[i] * 40 / largest| characters, with the multiplication before the division. Some letters that occur may get no bar at all now. Adding |largest - 1| before dividing rounds up and gives each at least one:
+\begin{plain}
+mut largest = 1;
+for n in counts {
+    largest = max(largest, n);
+}
+...
+length = (counts[i] * 40 + largest - 1) / largest;
+\end{plain}
+
+\solution{digitneg}
+\begin{plain}
+mut rest = abs(number);
+\end{plain}
+One number is left for which this stops the program, the smallest |int|, which has no positive counterpart.
+
+\solution{wordsort}
+The function that compares has to look at the words when the counts are equal. Chapter 8 has the complete program:
+\begin{plain}
+return a.count > b.count || a.count == b.count && a.word < b.word;
+\end{plain}
+
+\solution{shortest}
+%% stdin pear
+%% stdin fig
+%% stdin apple
+%% stdin nut
+\begin{program}
+func main() {
+    mut shortest: Vec[String] = Vec.new();
+    while let Some(line) = read_line() {
+        if len(shortest) > 0 && len(line) < len(shortest[0]) {
+            shortest.clear();
+        }
+        if len(shortest) == 0 || len(line) == len(shortest[0]) {
+            shortest.push(line);
+        }
+    }
+    for line in shortest {
+        print(line);
+    }
+}
+\end{program}
+\begin{prints}
+fig
+nut
+\end{prints}
+
+\solution{dedup}
+A |Map| serves to remember the lines. Only its keys are of interest.
+%% stdin a
+%% stdin b
+%% stdin a
+%% stdin c
+\begin{program}
+func main() {
+    mut seen: Map[String, bool] = Map.new();
+    while let Some(line) = read_line() {
+        if !seen.contains(line) {
+            print(line);
+            seen.insert(line, true);
+        }
+    }
+}
+\end{program}
+\begin{prints}
+a
+b
+c
+\end{prints}
+The line is printed first, because |insert| takes it away.
+
+\solution{balance}
+%% stdin +250 salary
+%% stdin -12 lunch
+%% stdin ten for tea
+%% stdin -8 tea
+\begin{program}
+func main() {
+    mut purse = 0;
+    while let Some(line) = read_line() {
+        words = line.words();
+        mut amount: Option[int] = None;
+        if len(words) > 0 {
+            amount = parse_int(words[0]);
+        }
+        match amount {
+            Some(n) => {
+                purse += n;
+                print(f"{purse:6}  {line}");
+            }
+            None => { print("what does this mean:", line); }
+        }
+    }
+}
+\end{program}
+\begin{prints}
+   250  +250 salary
+   238  -12 lunch
+what does this mean: ten for tea
+   230  -8 tea
+\end{prints}
+
+\solution{box}
+All lines have to be read before the first can be printed.
+%% stdin to whom
+%% stdin it may concern
+\begin{program}
+import std.text;
+
+func main() {
+    mut lines: Vec[String] = Vec.new();
+    mut width = 0;
+    while let Some(line) = read_line() {
+        width = max(width, len(line.chars()));
+        lines.push(line);
+    }
+    edge = f"+{text.repeat("-", width + 2)}+";
+    print(edge);
+    for line in lines {
+        print(f"| {text.pad_right(line, width)} |");
+    }
+    print(edge);
+}
+\end{program}
+\begin{prints}
++----------------+
+| to whom        |
+| it may concern |
++----------------+
+\end{prints}
+
+\solution{columns}
+%% args 30
+%% stdin anise basil chervil dill fennel
+%% stdin lovage mint sage thyme
+\begin{program}
+import std.text;
+
+func main() {
+    room = if arg_count() > 1 { parse_int(arg(1)).unwrap_or(60) } else { 60 };
+    mut words: Vec[String] = Vec.new();
+    mut width = 0;
+    while let Some(line) = read_line() {
+        for word in line.words() {
+            width = max(width, len(word.chars()) + 2);
+            words.push(word.clone());
+        }
+    }
+    if len(words) == 0 {
+        return;
+    }
+    columns = max(1, room / width);
+    rows = (len(words) + columns - 1) / columns;
+    for row in 0..rows {
+        mut line = String.new();
+        for column in 0..columns {
+            at = column * rows + row;
+            if at < len(words) {
+                line.push(text.pad_right(words[at], width));
+            }
+        }
+        print(line.trim());
+    }
+}
+\end{program}
+\begin{prints}
+anise    dill     mint
+basil    fennel   sage
+chervil  lovage   thyme
+\end{prints}
+Like |ls|, it goes down the columns, so that a sorted list can be read from top to bottom.
+
+\section*{Chapter 2}
+
+\solution{htoi}
+Remember whether the last character was a digit. An underscore needs one before it, and the end does too.
+\begin{program}
+func digit(c: char) -> int {
+    match c {
+        '0'..='9' => { return int(c) - int('0'); }
+        'a'..='f' => { return int(c) - int('a') + 10; }
+        'A'..='F' => { return int(c) - int('A') + 10; }
+        _ => { return -1; }
+    }
+}
+
+func parse_base(text: str, base: int) -> Option[int] {
+    mut n = 0;
+    mut after_digit = false;
+    for c in text {
+        if c == '_' {
+            if !after_digit {
+                return None;
+            }
+            after_digit = false;
+        } else {
+            d = digit(c);
+            if d < 0 || d >= base {
+                return None;
+            }
+            n = n * base + d;
+            after_digit = true;
+        }
+    }
+    return if after_digit { Some(n) } else { None };
+}
+
+func main() {
+    print(parse_base("ff_ff", 16).unwrap_or(-1));
+    print(parse_base("_1", 10).is_none(), parse_base("1_", 10).is_none(), parse_base("", 10).is_none());
+}
+\end{program}
+\begin{prints}
+65535
+true true true
+\end{prints}
+
+\solution{parseoverflow}
+The multiplication overflows and the program stops. It shouldn't, for the text comes from outside and is not a mistake of the program. Test before calculating, in a way that can't overflow itself:
+\begin{plain}
+LARGEST = 9223372036854775807;
+
+if n > (LARGEST - d) / base {
+    return None;
+}
+n = n * base + d;
+\end{plain}
+
+\solution{packdate}
+\begin{program}
+func pack(year: int, month: int, day: int) -> u16 {
+    return u16(year - 1980) << 9 | u16(month) << 5 | u16(day);
+}
+
+func main() {
+    d = pack(2026, 12, 20);
+    print(d, int(d >> 9) + 1980, d >> 5 & 0xf, d & 0x1f);
+}
+\end{program}
+\begin{prints}
+23956 2026 12 20
+\end{prints}
+Seven bits hold up to 127, so it works until the end of 2107. For a later year the bits beyond the sixteenth are lost without a word, and |pack| should check for it.
+
+\solution{power2}
+Subtracting 1 turns the lowest 1 into a 0 and all zeros to its right into ones. |&| then leaves only the bits above it, so |x & (x - 1)| is |x| without its lowest 1. For a power of two nothing remains.
+\begin{program}
+func is_power_of_two(x: uint) -> bool {
+    return x != 0 && x & (x - 1) == 0;
+}
+
+func main() {
+    print(is_power_of_two(64), is_power_of_two(96), is_power_of_two(0));
+}
+\end{program}
+\begin{prints}
+true false false
+\end{prints}
+For zero the subtraction would overflow. The |&&| sees to it that it isn't reached.
+
+\solution{brighter}
+\begin{program}
+func brighter(colour: u32, by: u32) -> u32 {
+    mut result: u32 = 0;
+    for part in 0..3 {
+        shift = u32(part * 8);
+        result |= min((colour >> shift & 0xff) + by, 255) << shift;
+    }
+    return result;
+}
+
+func main() {
+    print(f"{brighter(0xff8800, 0x20):06x}");
+}
+\end{program}
+\begin{prints}
+ffa820
+\end{prints}
+
+\solution{roman}
+\begin{program}
+struct Numeral { value: int, text: str }
+
+NUMERALS = [
+    Numeral { value: 1000, text: "M" }, Numeral { value: 900, text: "CM" },
+    Numeral { value: 500, text: "D" }, Numeral { value: 400, text: "CD" },
+    Numeral { value: 100, text: "C" }, Numeral { value: 90, text: "XC" },
+    Numeral { value: 50, text: "L" }, Numeral { value: 40, text: "XL" },
+    Numeral { value: 10, text: "X" }, Numeral { value: 9, text: "IX" },
+    Numeral { value: 5, text: "V" }, Numeral { value: 4, text: "IV" },
+    Numeral { value: 1, text: "I" },
+];
+
+func roman(number: int) -> String {
+    mut rest = number;
+    mut out = String.new();
+    for n in NUMERALS {
+        while rest >= n.value {
+            out.push(n.text);
+            rest -= n.value;
+        }
+    }
+    return out;
+}
+
+func main() {
+    print(roman(1994), roman(2026), roman(48));
+}
+\end{program}
+\begin{prints}
+MCMXCIV MMXXVI XLVIII
+\end{prints}
+
+\solution{title}
+\begin{program}
+func title(s: str) -> String {
+    mut out = String.new();
+    mut before = ' ';
+    for c in s {
+        if before == ' ' && c >= 'a' && c <= 'z' {
+            out.push_char(char(int(c) - int('a') + int('A')));
+        } else {
+            out.push_char(c);
+        }
+        before = c;
+    }
+    return out;
+}
+
+func main() {
+    print(title("a tale  of 2 cities"));
+}
+\end{program}
+\begin{prints}
+A Tale  Of 2 Cities
+\end{prints}
+
+\section*{Chapter 3}
+
+\solution{lowerbound}
+The loop must not stop when it meets |x|, since there may be more to the left. It goes on until a single position is left, the first whose value isn't below |x|. Whether it \emph{is} |x| remains to be seen.
+\begin{program}
+func search(items: []int, x: int) -> Option[int] {
+    mut low = 0;
+    mut high = len(items);
+    while low < high {
+        mid = low + (high - low) / 2;
+        if items[mid] < x {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    return if low < len(items) && items[low] == x { Some(low) } else { None };
+}
+
+func main() {
+    print(search([1, 4, 4, 4, 9], 4).unwrap_or(-1), search([1, 4, 9], 5).is_none());
+}
+\end{program}
+\begin{prints}
+1 true
+\end{prints}
+
+\solution{unmorse}
+The codes are in |morse| already. Trying all letters spares us a second table that might disagree with the first.
+\begin{program}
+func morse(c: char) -> str {
+    match c {
+        'e' => { return "."; }
+        'i' => { return ".."; }
+        'l' => { return ".-.."; }
+        'n' => { return "-."; }
+        ' ' => { return "/"; }
+        _ => { return "?"; }
+    }
+}
+
+func unmorse(code: str) -> String {
+    mut out = String.new();
+    for sign in code.split(" ") {
+        mut letter = '?';
+        for c in " abcdefghijklmnopqrstuvwxyz" {
+            if sign != "?" && sign == morse(c) {
+                letter = c;
+            }
+        }
+        out.push_char(letter);
+    }
+    return out;
+}
+
+func main() {
+    print(unmorse("-. .. .-.. .. / .-.. .. -. ."));
+}
+\end{program}
+\begin{prints}
+nili line
+\end{prints}
+
+\solution{goldbach}
+\begin{program}
+LIMIT = 10_000;
+
+func main() {
+    mut crossed = [false; 10_001];
+    mut primes: Vec[int] = Vec.new();
+    for n in 2..=LIMIT {
+        if !crossed[n] {
+            primes.push(n);
+            mut multiple = n * n;
+            while multiple <= LIMIT {
+                crossed[multiple] = true;
+                multiple += n;
+            }
+        }
+    }
+
+    mut most = 0;
+    mut best = 0;
+    mut even = 4;
+    while even <= LIMIT {
+        mut ways = 0;
+        for p in primes {
+            if p > even / 2 {
+                break;
+            }
+            if !crossed[even - p] {
+                ways += 1;
+            }
+        }
+        if ways == 0 {
+            print(even, "is not the sum of two primes!");
+        }
+        if ways > most {
+            most = ways;
+            best = even;
+        }
+        even += 2;
+    }
+    print(best, "in", most, "ways");
+}
+\end{program}
+\begin{prints}
+9240 in 329 ways
+\end{prints}
+
+\solution{runs}
+\begin{program}
+func shorten(s: str) -> String {
+    chars = s.chars();
+    mut out = String.new();
+    mut i = 0;
+    while i < len(chars) {
+        start = i;
+        while i < len(chars) && chars[i] == chars[start] {
+            i += 1;
+        }
+        if i - start > 1 {
+            out.push(to_string(i - start));
+        }
+        out.push_char(chars[start]);
+    }
+    return out;
+}
+
+func restore(s: str) -> String {
+    mut out = String.new();
+    mut n = 0;
+    for c in s {
+        if c >= '0' && c <= '9' {
+            n = n * 10 + int(c) - int('0');
+        } else {
+            for i in 0..max(n, 1) {
+                out.push_char(c);
+            }
+            n = 0;
+        }
+    }
+    return out;
+}
+
+func main() {
+    print(shorten("aaaabccc"), restore(shorten("aaaabccc")));
+}
+\end{program}
+\begin{prints}
+4ab3c aaaabccc
+\end{prints}
+A text with digits can't be restored, as |3a| may have been |3a| or |aaa|. One way out is to put a count in front of every digit, also when it is 1.
+
+\solution{calendar}
+\begin{program}
+func calendar(days: int, first: int) {
+    print("Mo Tu We Th Fr Sa Su");
+    mut line = String.new();
+    for i in 0..first {
+        line.push("   ");
+    }
+    for day in 1..=days {
+        line.push(f"{day:2} ");
+        if (first + day) % 7 == 0 || day == days {
+            print(line);
+            line = String.new();
+        }
+    }
+}
+
+func main() {
+    calendar(30, 2);        // a wednesday
+}
+\end{program}
+\begin{prints}
+Mo Tu We Th Fr Sa Su
+       1  2  3  4  5 
+ 6  7  8  9 10 11 12 
+13 14 15 16 17 18 19 
+20 21 22 23 24 25 26 
+27 28 29 30 
+\end{prints}
+
+\section*{Chapter 4}
+
+\solution{rindex}
+\begin{program}
+func find_all(text: str, word: str) -> Vec[int] {
+    t = text.bytes();
+    w = word.bytes();
+    mut found: Vec[int] = Vec.new();
+    for start in 0..=len(t) - len(w) {
+        mut same = 0;
+        while same < len(w) && t[start + same] == w[same] {
+            same += 1;
+        }
+        if same == len(w) {
+            found.push(start);
+        }
+    }
+    return found;
+}
+
+func main() {
+    for at in find_all("banana", "ana") {
+        print(at);
+    }
+}
+\end{program}
+\begin{prints}
+1
+3
+\end{prints}
+The places can overlap, as here. To mark them, make a |Vec[bool]| with an item for each column, and set those that any of them covers.
+
+\solution{grepflags}
+%% args -v -n o
+%% stdin one
+%% stdin three
+%% stdin two
+%% stdin five
+\begin{program}
+func main() -> int {
+    mut inverted = false;
+    mut numbered = false;
+    mut pattern: Option[String] = None;
+    for i in 1..arg_count() {
+        match arg(i) {
+            "-v" => { inverted = true; }
+            "-n" => { numbered = true; }
+            _ => { pattern = Some(arg(i)); }
+        }
+    }
+    match pattern {
+        None => {
+            print("usage: where [-v] [-n] word");
+            return 2;
+        }
+        Some(p) => {
+            mut number = 0;
+            mut found = 1;
+            while let Some(line) = read_line() {
+                number += 1;
+                if line.contains(p) != inverted {
+                    print(if numbered { f"{number}:{line}" } else { line });
+                    found = 0;
+                }
+            }
+            return found;
+        }
+    }
+}
+\end{program}
+\begin{prints}
+2:three
+4:five
+\end{prints}
+
+\solution{calcmore}
+In a variable of |main|, since it has to outlive the line. |calculate| gets it as a |&mut float|. It pushes its value when it meets the word |ans|, and at the end stores the result in it:
+\begin{plain}
+1 => {
+    *ans = stack[0];
+    print(*ans);
+}
+\end{plain}
+
+\solution{memo}
+\begin{program}
+mut calls = 0;
+
+func ways(coins: []int, n: int, amount: int, known: &mut Map[int, int]) -> int {
+    calls += 1;
+    if amount == 0 {
+        return 1;
+    }
+    if amount < 0 || n == 0 {
+        return 0;
+    }
+    key = amount * 100 + n;
+    if known.contains(key) {
+        return known[key];
+    }
+    sum = ways(coins, n - 1, amount, known) + ways(coins, n, amount - coins[n - 1], known);
+    known.insert(key, sum);
+    return sum;
+}
+
+func main() {
+    coins = [1, 5, 10, 25, 50];
+    mut known: Map[int, int] = Map.new();
+    print(ways(coins, 5, 500, &mut known));
+    print(calls < 5000);
+}
+\end{program}
+\begin{prints}
+59576
+true
+\end{prints}
+There are only 500 amounts and 5 numbers of coins, so it can't find out more than 2500 things, and it makes at most two calls for each. Without the map, the number of calls grows with the number of ways.
+
+\solution{palindrome}
+\begin{program}
+func is_palindrome(s: []char) -> bool {
+    n = len(s);
+    return n < 2 || s[0] == s[n - 1] && is_palindrome(s[1..n - 1]);
+}
+
+func main() {
+    print(is_palindrome(['k', 'a', 'y', 'a', 'k']), is_palindrome(['a', 'b']));
+}
+\end{program}
+\begin{prints}
+true false
+\end{prints}
+A slice of a slice copies nothing. The order of the two tests matters: |s[0]| would be a panic for an empty slice.
+
+\solution{arrange}
+Each letter in turn is swapped to the front, the rest is arranged, and the swap is taken back.
+\begin{program}
+func arrange(letters: &mut Vec[char], from: int) {
+    if from == len(letters) {
+        mut word = String.new();
+        for c in letters {
+            word.push_char(c);
+        }
+        print(word);
+        return;
+    }
+    for i in from..len(letters) {
+        letters.swap(from, i);
+        arrange(letters, from + 1);
+        letters.swap(from, i);
+    }
+}
+
+func main() {
+    arrange(&mut "abc".chars(), 0);
+}
+\end{program}
+\begin{prints}
+abc
+acb
+bac
+bca
+cba
+cab
+\end{prints}
+
+\solution{integrate}
+\begin{program}
+import std.math;
+
+func integrate(f: &func(float) -> float, a: float, b: float, n: int) -> float {
+    width = (b - a) / float(n);
+    mut sum = (f(a) + f(b)) / 2.0;
+    for i in 1..n {
+        sum += f(a + float(i) * width);
+    }
+    return sum * width;
+}
+
+func main() {
+    area = integrate(func(x: float) -> float { return math.sin(x); }, 0.0, math.PI, 1000);
+    print(f"{area:.4}");
+}
+\end{program}
+\begin{prints}
+2.0000
+\end{prints}
+
+\solution{root}
+The values at |a| and |b| must have different signs, and the function must not jump. Then it passes through zero in between, and one half has that property again.
+\begin{program}
+func root(f: &func(float) -> float, from: float, to: float) -> float {
+    mut a = from;
+    mut b = to;
+    for i in 0..60 {
+        middle = (a + b) / 2.0;
+        if (f(a) < 0.0) == (f(middle) < 0.0) {
+            a = middle;
+        } else {
+            b = middle;
+        }
+    }
+    return a;
+}
+
+func main() {
+    print(f"{root(func(x: float) -> float { return x * x - 2.0; }, 0.0, 2.0):.8}");
+}
+\end{program}
+\begin{prints}
+1.41421356
+\end{prints}
+
+\section*{Chapter 5}
+
+\solution{dropfast}
+Move each item that stays to the next free place, and then cut off the end. |swap| needs no copies.
+\begin{program}
+func drop_empty(lines: &mut Vec[String]) {
+    mut kept = 0;
+    for i in 0..len(lines) {
+        if len(lines[i]) > 0 {
+            lines.swap(kept, i);
+            kept += 1;
+        }
+    }
+    while len(lines) > kept {
+        lines.pop();
+    }
+}
+
+func main() {
+    mut lines = "\none\n\n\ntwo\nthree\n".split("\n");
+    drop_empty(&mut lines);
+    print(len(lines), lines[0], lines[1], lines[2]);
+}
+\end{program}
+\begin{prints}
+3 one two three
+\end{prints}
+
+\solution{listlast}
+\begin{program}
+struct Node { value: int, next: Option[Box[Node]] }
+
+func last(list: &Option[Box[Node]]) -> Option[int] {
+    match list {
+        None => { return None; }
+        Some(node) => {
+            rest = last(&node.next);
+            return if rest.is_some() { rest } else { Some(node.value) };
+        }
+    }
+}
+
+// whether every value is at least the one before it
+func ascending(list: &Option[Box[Node]], before: int) -> bool {
+    match list {
+        None => { return true; }
+        Some(node) => { return node.value >= before && ascending(&node.next, node.value); }
+    }
+}
+
+func main() {
+    mut list: Option[Box[Node]] = None;
+    for i in [9, 5, 2] {
+        list = Some(box(Node { value: i, next: list }));
+    }
+    print(last(&list).unwrap_or(0), ascending(&list, 0));
+}
+\end{program}
+\begin{prints}
+9 true
+\end{prints}
+
+\solution{stack}
+Each item is moved at most three times in its life, however long the queue is.
+\begin{program}
+struct Queue { incoming: Vec[String], outgoing: Vec[String] }
+
+impl Queue {
+    func new() -> Queue {
+        return Queue { incoming: Vec.new(), outgoing: Vec.new() };
+    }
+
+    func put(mut self, s: String) {
+        self.incoming.push(s);
+    }
+
+    func take(mut self) -> Option[String] {
+        if len(self.outgoing) == 0 {
+            while let Some(s) = self.incoming.pop() {
+                self.outgoing.push(s);
+            }
+        }
+        return self.outgoing.pop();
+    }
+}
+
+func main() {
+    mut q = Queue.new();
+    q.put(String.from("one"));
+    q.put(String.from("two"));
+    print(q.take().unwrap());
+    q.put(String.from("three"));
+    print(q.take().unwrap(), q.take().unwrap(), q.take().is_none());
+}
+\end{program}
+\begin{prints}
+one
+two three true
+\end{prints}
+
+\solution{graph}
+Start with one city and look at its neighbours, then at theirs, and so on. The first time a city is reached is by the fewest roads.
+\begin{program}
+struct City { name: str, roads: Vec[int] }
+
+func connect(cities: &mut Vec[City], a: int, b: int) {
+    cities[a].roads.push(b);
+    cities[b].roads.push(a);
+}
+
+func distance(cities: &Vec[City], from: int, to: int) -> Option[int] {
+    mut far: Vec[int] = Vec.new();      // -1 for cities not reached yet
+    for i in 0..len(cities) {
+        far.push(-1);
+    }
+    far[from] = 0;
+    mut reached = Vec.from([from]);
+    mut next = 0;
+    while next < len(reached) {
+        at = reached[next];
+        next += 1;
+        if at == to {
+            return Some(far[at]);
+        }
+        for other in cities[at].roads {
+            if far[other] < 0 {
+                far[other] = far[at] + 1;
+                reached.push(other);
+            }
+        }
+    }
+    return None;
+}
+
+func main() {
+    mut cities: Vec[City] = Vec.new();
+    for name in ["Izmir", "Ankara", "Sivas", "Van", "Atlantis"] {
+        cities.push(City { name: name, roads: Vec.new() });
+    }
+    connect(&mut cities, 0, 1);
+    connect(&mut cities, 1, 2);
+    connect(&mut cities, 2, 3);
+    print(distance(&cities, 0, 3).unwrap_or(-1), distance(&cities, 0, 4).is_none());
+}
+\end{program}
+\begin{prints}
+3 true
+\end{prints}
+
+\section*{Chapter 6}
+
+\solution{intersect}
+They share the time from the later start to the earlier end, if there is any.
+\begin{plain}
+func common(&self, other: &Meeting) -> int {
+    start = max(self.start.minutes(), other.start.minutes());
+    end = min(self.end.minutes(), other.end.minutes());
+    return max(0, end - start);
+}
+\end{plain}
+
+\solution{unitkinds}
+Another field that says what is measured, best an |enum| with the variants |Length| and |Weight|. The function that looks up a name returns the whole |Unit|, and |convert| returns |None| if the kinds differ.
+
+\solution{unittemp}
+Add a field |zero|, which says where the scale begins, in the basic unit. For degrees Celsius as the basic unit, Fahrenheit has the factor $5/9$ and begins at $-160/9$. For all lengths |zero| is 0.
+\begin{plain}
+base = x * from.factor + from.zero;
+return Some((base - to.zero) / to.factor);
+\end{plain}
+
+\solution{exprpower}
+A new line between |product| and |factor|, in which the right side is the rule itself, so that powers group from the right:
+\begin{plain}
+product:  power, then any number of  * power  or  / power
+power:    factor,  or  factor ^ power
+\end{plain}
+\begin{plain}
+func power(mut self) -> Result[Expr, String] {
+    base = self.factor()?;
+    if self.peek() != '^' {
+        return Ok(base);
+    }
+    self.at += 1;
+    return Ok(Expr.Binary('^', box(base), box(self.power()?)));
+}
+\end{plain}
+With this grammar |-2 ^ 2| is 4. If it should be $-4$, the minus sign has to move up a level.
+
+\solution{exprprint}
+The version with parentheses everywhere:
+\begin{program}
+enum Expr {
+    Number(float),
+    Negate(Box[Expr]),
+    Binary(char, Box[Expr], Box[Expr]),
+}
+
+impl Expr {
+    func to_text(&self) -> String {
+        match self {
+            Expr.Number(n) => { return to_string(n); }
+            Expr.Negate(e) => { return f"-{e.to_text()}"; }
+            Expr.Binary(op, left, right) => {
+                return f"({left.to_text()} {op} {right.to_text()})";
+            }
+        }
+    }
+}
+
+func main() {
+    sum = Expr.Binary('+', box(Expr.Number(3.0)), box(Expr.Number(4.0)));
+    print(Expr.Binary('*', box(Expr.Number(2.0)), box(Expr.Negate(box(sum)))).to_text());
+}
+\end{program}
+\begin{prints}
+(2.0 * -(3.0 + 4.0))
+\end{prints}
+For fewer of them, give |to_text| a parameter that says how tightly the surrounding operator binds, and write parentheses only if the own operator binds less tightly. The right side of a |-| or |/| needs them also when it binds equally.
+
+\solution{depth}
+\begin{plain}
+func depth(&self, at: Option[int]) -> int {
+    match at {
+        None => { return 0; }
+        Some(n) => {
+            return 1 + max(self.depth(self.nodes[n].left), self.depth(self.nodes[n].right));
+        }
+    }
+}
+\end{plain}
+With names in random order expect a depth of about 30. In alphabetical order it is 10\,000, and filling the tree takes several hundred times as many comparisons.
+
+\solution{treeloop}
+Remember the node above and on which side of it we are:
+\begin{program}
+struct Node { name: String, number: int, left: Option[int], right: Option[int] }
+
+// the first node is the top
+func enter(nodes: &mut Vec[Node], name: str, number: int) {
+    mut at = if len(nodes) > 0 { Some(0) } else { None };
+    mut above = 0;
+    mut went_left = false;
+    while let Some(n) = at {
+        if nodes[n].name == name {
+            nodes[n].number = number;
+            return;
+        }
+        above = n;
+        went_left = nodes[n].name > name;
+        at = if went_left { nodes[n].left } else { nodes[n].right };
+    }
+    fresh = len(nodes);
+    nodes.push(Node { name: String.from(name), number: number, left: None, right: None });
+    if fresh == 0 {
+        return;
+    }
+    if went_left {
+        nodes[above].left = Some(fresh);
+    } else {
+        nodes[above].right = Some(fresh);
+    }
+}
+
+func main() {
+    mut nodes: Vec[Node] = Vec.new();
+    for name in ["Maren", "Deniz", "Okan", "Deniz", "Aylin"] {
+        enter(&mut nodes, name, 5500 + len(nodes));
+    }
+    print(len(nodes), nodes[nodes[0].left.unwrap()].number, nodes[nodes[1].left.unwrap()].name);
+}
+\end{program}
+\begin{prints}
+4 5503 Aylin
+\end{prints}
+
+\solution{steps}
+\begin{program}
+struct Steps { at: int, to: int, step: int }
+
+impl Iter for Steps {
+    func next(mut self) -> Option[int] {
+        if self.step > 0 && self.at >= self.to || self.step < 0 && self.at <= self.to {
+            return None;
+        }
+        now = self.at;
+        self.at += self.step;
+        return Some(now);
+    }
+}
+
+func range(from: int, to: int, step: int) -> Steps {
+    if step == 0 {
+        panic("range: a step of 0 never arrives");
+    }
+    return Steps { at: from, to: to, step: step };
+}
+
+func main() {
+    for i in range(10, 0, -4) {
+        print(i);
+    }
+}
+\end{program}
+\begin{prints}
+10
+6
+2
+\end{prints}
+
+\solution{fraction}
+\begin{program}
+import std.math;
+
+struct Fraction { top: int, bottom: int }
+
+impl Fraction {
+    // in lowest terms, with the sign on top
+    func new(top: int, bottom: int) -> Fraction {
+        if bottom == 0 {
+            panic("a fraction with 0 below the line");
+        }
+        g = if bottom < 0 { -math.gcd(top, bottom) } else { math.gcd(top, bottom) };
+        return Fraction { top: top / g, bottom: bottom / g };
+    }
+
+    func add(&self, o: Fraction) -> Fraction {
+        return Fraction.new(self.top * o.bottom + o.top * self.bottom, self.bottom * o.bottom);
+    }
+
+    func mul(&self, o: Fraction) -> Fraction {
+        return Fraction.new(self.top * o.top, self.bottom * o.bottom);
+    }
+
+    func div(&self, o: Fraction) -> Fraction {
+        return Fraction.new(self.top * o.bottom, self.bottom * o.top);
+    }
+}
+
+impl Show for Fraction {
+    func show(&self) -> String {
+        return f"{self.top}/{self.bottom}";
+    }
+}
+
+impl Ord for Fraction {
+    func cmp(&self, other: &Fraction) -> int {
+        left = self.top * other.bottom;
+        right = other.top * self.bottom;
+        return if left < right { -1 } else if left > right { 1 } else { 0 };
+    }
+}
+
+func main() {
+    half = Fraction.new(1, 2);
+    third = Fraction.new(-2, -6);
+    print(half.add(third), half.mul(third), half.div(third), third < half);
+}
+\end{program}
+\begin{prints}
+5/6 1/6 3/2 true
+\end{prints}
+|new| is the only place where fractions are made, so all are in lowest terms. |cmp| can still overflow for very large numbers. To avoid it, compare the whole parts first, and if they are equal, the remainders turned upside down, as in Euclid's algorithm.
+
+\section*{Chapter 7}
+
+\solution{undoall}
+\begin{program}
+struct Move { from: int, to: int, amount: int }
+
+func apply(balance: &mut Vec[int], moves: &Vec[Move]) -> Result[int, String] {
+    undo {
+        for m in moves {
+            if balance[m.from] < m.amount {
+                return Err(f"account {m.from} has only {balance[m.from]}");
+            }
+            balance[m.from] -= m.amount;
+            balance[m.to] += m.amount;
+        }
+    }
+    return Ok(len(moves));
+}
+
+func main() {
+    mut balance = Vec.from([50, 0, 0]);
+    moves = Vec.from([
+        Move { from: 0, to: 1, amount: 50 },
+        Move { from: 1, to: 2, amount: 20 },
+        Move { from: 0, to: 2, amount: 1 },
+    ]);
+    if let Err(message) = apply(&mut balance, &moves) {
+        print(message);
+    }
+    print(balance[0], balance[1], balance[2]);
+}
+\end{program}
+\begin{prints}
+account 0 has only 0
+50 0 0
+\end{prints}
+
+\solution{averageopt}
+\begin{plain}
+func average(v: &Vec[int]) -> Option[int] {
+    if len(v) == 0 {
+        return None;
+    }
+    ...
+    return Some(sum / len(v));
+}
+\end{plain}
+
+\solution{catgoeson}
+%% args here.txt missing.txt here.txt
+%% write here.txt some text
+%% exit 1
+\begin{program}
+import std.os;
+
+func main() -> int {
+    mut code = 0;
+    for i in 1..arg_count() {
+        match read_file(arg(i)) {
+            Ok(text) => { print(text.trim()); }
+            Err(message) => {
+                os.eprint(f"show: {message}");
+                code = 1;
+            }
+        }
+    }
+    return code;
+}
+\end{program}
+\begin{prints}
+some text
+show: cannot open missing.txt: No such file or directory
+some text
+\end{prints}
+For a user who has named ten files, this is better: nine come out, and one complaint. If the output is the input of another program, stopping may be safer. The exit code tells in both cases.
+
+\section*{Chapter 8}
+
+\solution{anagram}
+\begin{program}
+import std.vec;
+
+func is_anagram(a: str, b: str) -> bool {
+    mut x = a.chars();
+    mut y = b.chars();
+    if len(x) != len(y) {
+        return false;
+    }
+    vec.sort(&mut x);
+    vec.sort(&mut y);
+    for i in 0..len(x) {
+        if x[i] != y[i] {
+            return false;
+        }
+    }
+    return true;
+}
+
+func main() {
+    print(is_anagram("listen", "silent"), is_anagram("add", "dad"), is_anagram("aab", "abb"));
+}
+\end{program}
+\begin{prints}
+true true false
+\end{prints}
+
+\solution{caesar}
+\begin{program}
+func turn(c: char, first: char) -> char {
+    return char((int(c) - int(first) + 13) % 26 + int(first));
+}
+
+func rot13(s: str) -> String {
+    mut out = String.new();
+    for c in s {
+        match c {
+            'a'..='z' => { out.push_char(turn(c, 'a')); }
+            'A'..='Z' => { out.push_char(turn(c, 'A')); }
+            _ => { out.push_char(c); }
+        }
+    }
+    return out;
+}
+
+func main() {
+    print(rot13("Hello, Nili"), rot13(rot13("Hello, Nili")));
+}
+\end{program}
+\begin{prints}
+Uryyb, Avyv Hello, Nili
+\end{prints}
+Twice 13 is 26, a whole turn, and everything is as it was.
+
+\solution{sortspeed}
+\begin{plain}
+struct Keyed { number: float, line: String }
+
+mut items: Vec[Keyed] = Vec.new();
+while let Some(line) = read_line() {
+    items.push(Keyed { number: number_of(&line), line: line });
+}
+vec.sort_by(&mut items, func(a: &Keyed, b: &Keyed) -> bool {
+    return a.number < b.number;
+});
+\end{plain}
+The numbers are computed once per line and not once per comparison, of which there are about 17 per line when there are 100\,000. Note the order of the fields: the number is taken from the line before the line moves in.
+
+\solution{ranges}
+\begin{program}
+func ranges(numbers: &Vec[int]) -> String {
+    mut out = String.new();
+    mut i = 0;
+    while i < len(numbers) {
+        first = i;
+        while i + 1 < len(numbers) && numbers[i + 1] == numbers[i] + 1 {
+            i += 1;
+        }
+        if len(out) > 0 {
+            out.push(" ");
+        }
+        out.push(to_string(numbers[first]));
+        if i > first {
+            out.push(f"-{numbers[i]}");
+        }
+        i += 1;
+    }
+    return out;
+}
+
+func main() {
+    print(ranges(&Vec.from([1, 3, 4, 5, 6, 7, 9, 10])));
+}
+\end{program}
+\begin{prints}
+1 3-7 9-10
+\end{prints}
+
+\solution{anagrams}
+The letters of the word in alphabetical order are the same for all its anagrams, and for nothing else.
+%% stdin listen
+%% stdin apple
+%% stdin silent
+%% stdin dad
+%% stdin enlist
+%% stdin add
+\begin{program}
+import std.text;
+import std.vec;
+
+func key_of(word: &String) -> String {
+    mut chars = word.chars();
+    vec.sort(&mut chars);
+    mut key = String.new();
+    for c in chars {
+        key.push_char(c);
+    }
+    return key;
+}
+
+func main() {
+    mut groups: Map[String, Vec[String]] = Map.new();
+    while let Some(word) = read_line() {
+        key = key_of(&word);
+        if !groups.contains(key) {
+            groups.insert(key.clone(), Vec.new());
+        }
+        groups[key].push(word);
+    }
+    mut keys = groups.keys();
+    vec.sort(&mut keys);
+    for key in keys {
+        if len(groups[key]) > 1 {
+            print(text.join(&groups[key], " "));
+        }
+    }
+}
+\end{program}
+\begin{prints}
+dad add
+listen silent enlist
+\end{prints}
+
+\solution{grepstar}
+When a later star is reached, everything before it has been matched, using as little of the text as possible. Letting an earlier star take more could only leave less for the rest, and the later star can skip as much as it likes. So nothing is lost by forgetting the earlier one.
+\begin{program}
+func fits(pattern: &Vec[char], text: &Vec[char]) -> bool {
+    mut p = 0;
+    mut t = 0;
+    mut star = -1;      // the last star seen, and where the text went on after it
+    mut after = 0;
+    while t < len(text) {
+        if p < len(pattern) && pattern[p] == '*' {
+            star = p;
+            after = t;
+            p += 1;
+        } else if p < len(pattern) && (pattern[p] == '?' || pattern[p] == text[t]) {
+            p += 1;
+            t += 1;
+        } else if star >= 0 {
+            after += 1;
+            t = after;
+            p = star + 1;
+        } else {
+            return false;
+        }
+    }
+    while p < len(pattern) && pattern[p] == '*' {
+        p += 1;
+    }
+    return p == len(pattern);
+}
+
+func main() {
+    for pattern in ["*a*b?d", "*ab", "a*", "", "*"] {
+        print(pattern, fits(&pattern.chars(), &"aaabbcd".chars()));
+    }
+}
+\end{program}
+\begin{prints}
+*a*b?d true
+*ab false
+a* true
+ false
+* true
+\end{prints}
+
+\solution{shuffle}
+Pick one of all items for the last place, one of the others for the place before it, and so on. Each order can come about in exactly one way, and with the same probability. Swapping every item with one chosen from the \emph{whole} list looks just as good, but isn't: for three items there are 27 equally likely ways through it, which can't be divided evenly among 6 orders.
+\begin{program}
+import std.random;
+
+func shuffle(v: &mut Vec[int], r: &mut random.Random) {
+    mut i = len(v) - 1;
+    while i > 0 {
+        v.swap(i, r.between(0, i));
+        i -= 1;
+    }
+}
+
+func main() {
+    mut r = random.new(42);
+    mut seen: Map[int, int] = Map.new();
+    for i in 0..6000 {
+        mut v = Vec.from([1, 2, 3]);
+        shuffle(&mut v, &mut r);
+        key = v[0] * 100 + v[1] * 10 + v[2];
+        seen.insert(key, seen.get(key).unwrap_or(0) + 1);
+    }
+    mut even = len(seen) == 6;
+    for key in seen.keys() {
+        even = even && seen[key] > 900 && seen[key] < 1100;
+    }
+    print(even);
+}
+\end{program}
+\begin{prints}
+true
+\end{prints}
+
+\solution{guess}
+The player that guesses the middle of what is still possible needs at most seven guesses. It is the binary search of Chapter 3 in another dress.
+\begin{program}
+func guesses(secret: int) -> int {
+    mut low = 1;
+    mut high = 100;
+    mut n = 1;
+    while true {
+        guess = (low + high) / 2;
+        if guess == secret {
+            break;
+        } else if guess < secret {
+            low = guess + 1;
+        } else {
+            high = guess - 1;
+        }
+        n += 1;
+    }
+    return n;
+}
+
+func main() {
+    mut most = 0;
+    for secret in 1..=100 {
+        most = max(most, guesses(secret));
+    }
+    print(most);
+}
+\end{program}
+\begin{prints}
+7
+\end{prints}
+
+\section*{Chapter 9}
+
+\solution{cstrings}
+\begin{program}
+extern func fopen(path: str, mode: str) -> *u8;
+extern func fputs(text: str, file: *u8) -> i32;
+extern func fclose(file: *u8) -> i32;
+
+struct File { handle: *u8 }
+
+impl File {
+    func create(path: str) -> Result[File, String] {
+        ikwid {
+            handle = fopen(path, "w");
+            if is_null(handle) {
+                return Err(f"cannot create {path}");
+            }
+            return Ok(File { handle: handle });
+        }
+    }
+
+    func write(&self, text: str) -> bool {
+        ikwid { return fputs(text, self.handle) >= 0; }
+    }
+
+    func close(self) {
+        ikwid { fclose(self.handle); }
+    }
+}
+
+func main() {
+    f = File.create("note.txt").unwrap();
+    defer print(read_file("note.txt").unwrap());
+    print(f.write("remember the milk"));
+    f.close();
+    print(File.create("/no/such/place").is_err());
+}
+\end{program}
+\begin{prints}
+true
+true
+remember the milk
+\end{prints}
+A user can forget to call |close|. And because a |File| is a plain value, it can be copied, and used after it was closed, or closed twice. A field that owns memory, even an empty |String|, would make it a type that moves, and then |close(self)| really takes it away.
+
+\solution{heapcheck}
+\begin{plain}
+pub ikwid func check() {
+    mut at = first;
+    while uint(at) < end {
+        size = at.read().size;
+        if size % 16 != 0 || size > end - uint(at) {
+            panic("heap: a block has been damaged");
+        }
+        at = next(at, size);
+    }
+    if uint(at) != end {
+        panic("heap: the blocks don't add up");
+    }
+}
+\end{plain}
+Writing beyond the end of a block hits the header of the next one, and |check| finds it there. Calling it in every |allocate| and |release| while looking for a mistake shows quickly between which two calls it happened.
+
+\solution{doublefree}
+The second release does nothing, if the block hasn't been given to somebody else in the meantime. If it has, it is freed under its new owner, and two parts of the program will share it. An address from elsewhere makes |release| write into the middle of something. |release| could keep a special number in each header of a used block, check it, and panic if it is missing. That finds nearly all such mistakes, though not with certainty.
+
+\solution{kernelclock}
+\begin{plain}
+ikwid func seconds() -> uint {
+    count: uint = asm("mrs $0, cntvct_el0", "=r");
+    per_second: uint = asm("mrs $0, cntfrq_el0", "=r");
+    return count / per_second;
+}
+\end{plain}
+\noindent and in |run| one more line:
+\begin{plain}
+"uptime" => { ikwid { print(f"{seconds()} seconds"); } }
+\end{plain}

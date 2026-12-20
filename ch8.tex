@@ -1,0 +1,609 @@
+\chapter{Text, Collections and Files}
+
+The preceding chapters were about the language. This one is about the things programs mostly work with, text, lists and tables, and about getting them in and out of files. None of it needs anything new. It is a chapter of useful programs.
+
+\section{Text Is Bytes and Characters}
+
+Text in Nili is kept in UTF-8, the encoding nearly all files use today.\index{UTF-8} The characters of plain English take one byte each, and others take two to four. The length |len(s)| is the number of \emph{bytes}, for that is known without looking at the text:
+
+\begin{body}
+s = "çay";
+print(len(s), len(s.chars()));
+for c in s {
+    print(c, int(c));
+}
+\end{body}
+\begin{prints}
+4 3
+ç 231
+a 97
+y 121
+\end{prints}
+
+Because of this, |s[2]| isn't allowed. It would have to mean either the third byte, which may be a piece of a character, or the third character, which takes a walk from the beginning to find. Choose what you want:\index{chars@\texttt{chars}}\index{bytes@\texttt{bytes}}
+
+\begin{itemize}
+\item |for c in s| goes through the characters, once, from the first to the last.
+\item |s.chars()| makes a |Vec[char]|, which can be indexed at will.
+\item |s.bytes()| makes a |Vec[u8]|, for programs that work on bytes.
+\end{itemize}
+
+Positions in a text, as given by |find| and taken by |slice|, are counted in bytes as well. They fit each other:
+
+\begin{body}
+setting = "colour = dark green";
+if let Some(at) = setting.find("=") {
+    name = setting.slice(0, at);
+    value = setting.slice(at + 1, len(setting));
+    print(f"[{name.trim()}] [{value.trim()}]");
+}
+\end{body}
+\begin{prints}
+[colour] [dark green]
+\end{prints}
+
+The methods that read a text can be used on both |str| and |String|. Those that change one, |push| and |push_char|, are only for |String|. Appendix B has the full list.
+
+Building a long text piece by piece with |push| is fast. The |String| keeps some spare room and doubles it when it runs out, so most pushes just copy their few bytes.
+
+As an example of work on characters, this program reverses each line of its input:
+
+%% stdin able was I
+%% stdin çay!
+\begin{program}
+func reverse(s: &String) -> String {
+    mut out = String.new();
+    mut chars = s.chars();
+    while let Some(c) = chars.pop() {
+        out.push_char(c);
+    }
+    return out;
+}
+
+func main() {
+    while let Some(line) = read_line() {
+        print(reverse(&line));
+    }
+}
+\end{program}
+\begin{prints}
+I saw elba
+!yaç
+\end{prints}
+
+With bytes in place of characters it would work for the first line, and make nonsense of the second.
+
+\begin{exercise}{anagram}
+Write a function that tells whether two words are anagrams, that is, contain the same letters the same number of times.
+\end{exercise}
+
+\begin{exercise}{caesar}
+Write a program that replaces each letter by the one 13 places further in the alphabet, starting over after |z|. What does it do when applied twice?
+\end{exercise}
+
+\section{Formatted Text}\label{sec:format}
+
+Chapter 1 introduced f strings. In braces stands any expression, and after a colon its format:\index{format}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+example & result & \\
+\midrule
+\Verb!{42:6}! & \Verb!    42! & at least 6 wide, numbers to the right \\
+\Verb!{"hi":6}! & \Verb!hi    ! & text to the left \\
+\Verb!{"hi":>6}! & \Verb!    hi! & to the right, |<| left, |^| middle \\
+\Verb!{42:06}! & \Verb!000042! & filled with zeros \\
+\Verb!{3.14159:.2}! & \Verb!3.14! & digits after the point \\
+\Verb!{3.14159:8.2}! & \Verb!    3.14! & both \\
+\Verb!{255:x}! & \Verb!ff! & hexadecimal, |X| capitals, |o| octal, |b| binary \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A brace itself is written twice: |{{| gives |{|.
+
+Put together, they print a table:
+
+\begin{program}
+struct Item { name: str, count: int, price: float }
+
+func main() {
+    items = [
+        Item { name: "tea", count: 12, price: 3.5 },
+        Item { name: "sugar", count: 3, price: 1.25 },
+        Item { name: "glasses", count: 6, price: 11.0 },
+    ];
+    mut total = 0.0;
+    for i in items {
+        cost = float(i.count) * i.price;
+        total += cost;
+        print(f"{i.name:10}{i.count:4}{i.price:9.2}{cost:9.2}");
+    }
+    print(f"{"":23}{total:9.2}");
+}
+\end{program}
+\begin{prints}
+tea         12     3.50    42.00
+sugar        3     1.25     3.75
+glasses      6    11.00    66.00
+                          111.75
+\end{prints}
+
+An f string makes a |String| and has nothing to do with printing. It can be stored, returned and compared like any other.
+
+\section{Lists}
+
+The |Vec| has appeared in almost every chapter. Its methods are few:\index{Vec@\texttt{Vec}}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+|v.push(x)| & adds at the end \\
+|v.pop()| & takes the last, an option \\
+|v.insert(i, x)| & puts one at position |i|, and the rest moves up \\
+|v.remove(i)| & takes the one at |i|, and the rest moves down \\
+|v.swap(i, j)| & exchanges two \\
+|v.clear()| & drops all \\
+|v.contains(x)| & whether one equals |x| \\
+|v.clone()| & a copy, if the items are plain \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+|push| and |pop| take the same short time however long the list is. |insert| and |remove| have to move everything after the position, so they are slow at the front of a long list and fast near its end.
+
+The module |std.vec| adds functions that take a closure. Searching, counting and choosing can be said in one line with them:
+
+\begin{program}
+import std.vec;
+
+func main() {
+    mut v = Vec.from([8, 3, 11, 6, 3]);
+    print(vec.count(&v, func(x: &int) -> bool { return *x % 2 == 0; }), "are even");
+    print(vec.fold(&v, 0, func(sum: int, x: &int) -> int { return sum + *x; }), "in all");
+    vec.retain(&mut v, func(x: &int) -> bool { return *x != 3; });
+    vec.sort(&mut v);
+    words = vec.map(&v, func(x: &int) -> String { return f"<{*x}>"; });
+    for w in words {
+        print(w);
+    }
+}
+\end{program}
+\begin{prints}
+2 are even
+31 in all
+<6>
+<8>
+<11>
+\end{prints}
+
+The functions lend each item to the closure, so its parameter is a |&int|, and |*x| is the number. A |for| loop does the same work in a few more lines and is just as fast. Use whichever reads better.
+
+\subsection{Sorting Lines}
+
+Writing a sort is a fine exercise, but in practice |vec.sort| and |vec.sort_by| do it.\index{sorting!lines} The program below sorts the lines of its input, alphabetically, or with |-n| by the number they begin with, and with |-r| in reverse:
+
+%% args -n -r
+%% stdin 10 green bottles
+%% stdin 9 lives
+%% stdin 101 nights
+%% stdin no number
+\begin{program}
+// sorts lines. -n by the number at their start, -r the largest first
+
+import std.vec;
+
+// the number a line begins with, 0 for none
+func number_of(line: &String) -> float {
+    words = line.words();
+    if len(words) == 0 {
+        return 0.0;
+    }
+    return parse_float(words[0]).unwrap_or(0.0);
+}
+
+func main() -> int {
+    mut by_number = false;
+    mut reversed = false;
+    for i in 1..arg_count() {
+        match arg(i) {
+            "-n" => { by_number = true; }
+            "-r" => { reversed = true; }
+            _ => {
+                print("usage: sortlines [-n] [-r]");
+                return 2;
+            }
+        }
+    }
+
+    mut lines: Vec[String] = Vec.new();
+    while let Some(line) = read_line() {
+        lines.push(line);
+    }
+    if by_number {
+        vec.sort_by(&mut lines, func(a: &String, b: &String) -> bool {
+            return number_of(a) < number_of(b);
+        });
+    } else {
+        vec.sort(&mut lines);
+    }
+    if reversed {
+        vec.reverse(&mut lines);
+    }
+    for line in lines {
+        print(line);
+    }
+    return 0;
+}
+\end{program}
+\begin{prints}
+101 nights
+10 green bottles
+9 lives
+no number
+\end{prints}
+
+The function given to |sort_by| says whether |a| must come before |b|. The sort never asks for more than that, and that is why one sort suffices for every order imaginable. It is \emph{stable}: items of which neither comes before the other stay in the order they had.
+
+\begin{exercise}{sortfold}
+Add an option |-u| that prints only one of several equal lines.
+\end{exercise}
+
+\begin{exercise}{sortfield}
+Add an option to sort by the second, third or any other word of the line.
+\end{exercise}
+
+\begin{exercise}{sortspeed}
+|number_of| cuts the whole line into words, again for each comparison. Measure how long a file of 100\,000 lines takes. Then compute each number once and sort a list of structures.
+\end{exercise}
+
+\section{Tables}
+
+A |Map[K, V]| finds values by a key.\index{Map@\texttt{Map}} The keys are integers, characters, |bool|s or text, and the values can be anything:
+
+\begin{program}
+func main() {
+    mut ages: Map[String, int] = Map.new();
+    ages.insert(String.from("ada"), 36);
+    ages.insert(String.from("alan"), 41);
+
+    print(ages["ada"], len(ages));
+    ages["ada"] += 1;
+    print(ages.get("ada").unwrap_or(0), ages.get("bob").unwrap_or(0));
+    if ages.contains("alan") {
+        print("removed", ages.remove("alan").unwrap());
+    }
+    for name in ages.keys() {
+        print(name, ages[name]);
+    }
+}
+\end{program}
+\begin{prints}
+36 2
+37 0
+removed 41
+ada 37
+\end{prints}
+
+|insert| adds a value, or replaces the one that was there. |ages["ada"]| is for a key that must be present, and panics if it isn't. |get| gives an option. The map owns its keys, so |insert| wants a |String|, but for looking things up a literal will do.
+
+A map is a hash table, and finding something takes about the same short time however large it is. To go through it, ask for the keys. They come in no useful order; sort them if it matters.
+
+\subsection{Counting Words Again}
+
+Here is the promised return to the word counter. With a |Map|, the search through the list is gone:\index{word count}
+
+%% stdin the cat and the dog
+%% stdin and the bird
+\begin{program}
+// the most frequent words of the input, with how often they occur
+
+import std.vec;
+
+struct Entry { word: String, count: int }
+
+func main() {
+    mut counts: Map[String, int] = Map.new();
+    while let Some(line) = read_line() {
+        for word in line.words() {
+            if counts.contains(word) {
+                counts[word] += 1;
+            } else {
+                counts.insert(word.clone(), 1);
+            }
+        }
+    }
+
+    mut entries: Vec[Entry] = Vec.new();
+    for word in counts.keys() {
+        entries.push(Entry { word: word.clone(), count: counts[word] });
+    }
+    vec.sort_by(&mut entries, func(a: &Entry, b: &Entry) -> bool {
+        return a.count > b.count || a.count == b.count && a.word < b.word;
+    });
+    for i in 0..min(len(entries), 10) {
+        print(f"{entries[i].count:5} {entries[i].word}");
+    }
+}
+\end{program}
+\begin{prints}
+    3 the
+    2 and
+    1 bird
+    1 cat
+    1 dog
+\end{prints}
+
+Words of equal frequency are put in alphabetical order. Without this second criterion, their order would depend on the inner arrangement of the map, and the output could not be compared from one run to the next.
+
+\subsection{A Concordance}
+
+A concordance lists, for each word of a book, where it occurs.\index{concordance} The values of the table are lists now, and things get no harder:
+
+%% stdin Nobody sees it happening,
+%% stdin but the architecture
+%% stdin of our time is becoming
+%% stdin the architecture of the next time.
+\begin{program}
+// each word of the input with the numbers of the lines it is on
+
+import std.vec;
+
+func is_letter(c: char) -> bool {
+    return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || int(c) > 127;
+}
+
+func lower(c: char) -> char {
+    return if c >= 'A' && c <= 'Z' { char(int(c) + 32) } else { c };
+}
+
+// the words of a line in small letters, without punctuation
+func words_of(line: &String) -> Vec[String] {
+    mut clean = String.new();
+    for c in line {
+        clean.push_char(if is_letter(c) { lower(c) } else { ' ' });
+    }
+    return clean.words();
+}
+
+func main() {
+    mut lines_of: Map[String, Vec[int]] = Map.new();
+    mut number = 0;
+    while let Some(line) = read_line() {
+        number += 1;
+        for word in words_of(&line) {
+            if !lines_of.contains(word) {
+                lines_of.insert(word.clone(), Vec.new());
+            }
+            if !lines_of[word].contains(number) {
+                lines_of[word].push(number);
+            }
+        }
+    }
+
+    mut words = lines_of.keys();
+    vec.sort(&mut words);
+    for word in words {
+        mut out = f"{word:14}";
+        for n in lines_of[word] {
+            out.push(f" {n}");
+        }
+        print(out);
+    }
+}
+\end{program}
+\begin{prints}
+architecture   2 4
+becoming       3
+but            2
+happening      1
+is             3
+it             1
+next           4
+nobody         1
+of             3 4
+our            3
+sees           1
+the            2 4
+time           3 4
+\end{prints}
+
+The program has three phases, reading, sorting and printing, and the data structure joins them. Most of the thinking went into the line that declares |lines_of|. After that the rest could hardly be written in any other way.
+
+\begin{exercise}{ranges}
+Print runs of line numbers as ranges, |3-7| for |3 4 5 6 7|.
+\end{exercise}
+
+\begin{exercise}{anagrams}
+Write a program that reads a list of words and prints all groups that are anagrams of each other. What makes a good key?
+\end{exercise}
+
+\section{Files}
+
+Two functions handle files:\index{files}\index{read file@\texttt{read\_file}}\index{write file@\texttt{write\_file}}
+
+\begin{plain}
+read_file(path)             // Result[String, String], the whole text
+write_file(path, text)      // Result[int, String], the bytes written
+\end{plain}
+
+\noindent A file is read in one go and written in one go, and there is nothing to open or close. Files of some hundred megabytes are no problem on today's machines. |write_file| replaces what was in the file.
+
+As an example, this program numbers the lines of a file and writes the result to another:
+
+\begin{program}
+func number_lines(from: str, to: str) -> Result[int, String] {
+    text = read_file(from)?;
+    mut out = String.new();
+    mut n = 0;
+    for line in text.trim().split("\n") {
+        n += 1;
+        out.push(f"{n:4}  {line}\n");
+    }
+    write_file(to, out)?;
+    return Ok(n);
+}
+
+func main() {
+    write_file("poem.txt", "roses are red\nviolets are blue\n").unwrap();
+    match number_lines("poem.txt", "numbered.txt") {
+        Ok(n) => { print(n, "lines"); }
+        Err(message) => { print(message); }
+    }
+    print(read_file("numbered.txt").unwrap().trim());
+}
+\end{program}
+\begin{prints}
+2 lines
+1  roses are red
+   2  violets are blue
+\end{prints}
+
+The last line of the output shows a slip that is easily made. |trim| takes the spaces off both ends of the \emph{whole} text, and so also the three in front of the first number. To remove only the last newline, test for it with |ends_with| and cut it off with |slice|.
+
+Programs that filter, reading lines and writing lines, are better off with |read_line| and |print|. They can then be combined with others by the shell and don't need to hold everything in memory. The output is collected and written in larger pieces, so printing a great many short lines isn't slow.
+
+\section{A Small Grep}
+
+We end with a program that brings several things together: arguments, files, text and recursion. It is the |find| of Chapter 4, improved in two ways. It searches any number of files, and patterns can contain the special characters\index{grep}\index{pattern matching}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+|?| & any one character \\
+|*| & any number of characters, also none \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent as in the names of files in the shell. The heart is |fits|, which tells whether a whole text fits a whole pattern. It looks at the first character of the pattern, and there are only four cases:
+
+\begin{plain}
+the pattern is at its end:   fits if the text is too
+it starts with *:            the star takes nothing, or one more character
+it starts with ?:            there has to be a character, then the rest must fit
+anything else:               the same character must come, then the rest must fit
+\end{plain}
+
+%% args v?ol*blue poem.txt missing.txt
+%% exit 2
+%% write poem.txt Roses are red,
+%% write poem.txt violets are blue,
+%% write poem.txt and violins brown.
+\begin{program}
+// prints the lines of files that contain a pattern,
+// in which ? is any character and * any number of them
+
+import std.os;
+
+// whether text from t on fits pattern from p on
+func fits(pattern: &Vec[char], p: int, text: &Vec[char], t: int) -> bool {
+    if p == len(pattern) {
+        return t == len(text);
+    }
+    if pattern[p] == '*' {
+        return fits(pattern, p + 1, text, t) ||
+               t < len(text) && fits(pattern, p, text, t + 1);
+    }
+    return t < len(text) && (pattern[p] == '?' || pattern[p] == text[t]) &&
+           fits(pattern, p + 1, text, t + 1);
+}
+
+// prints the lines of one file that fit, and returns how many there were
+func search(path: str, pattern: &Vec[char], with_name: bool) -> Result[int, String] {
+    text = read_file(path)?;
+    mut found = 0;
+    for line in text.split("\n") {
+        if fits(pattern, 0, &line.chars(), 0) {
+            found += 1;
+            print(if with_name { f"{path}: {line}" } else { line.clone() });
+        }
+    }
+    return Ok(found);
+}
+
+func main() -> int {
+    if arg_count() < 3 {
+        os.eprint("usage: grep pattern file...");
+        return 2;
+    }
+    // the stars let the pattern be anywhere in the line
+    pattern = f"*{arg(1)}*".chars();
+    mut found = 0;
+    mut failed = false;
+    for i in 2..arg_count() {
+        match search(arg(i), &pattern, arg_count() > 3) {
+            Ok(n) => { found += n; }
+            Err(message) => {
+                os.eprint(f"grep: {message}");
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        return 2;
+    }
+    return if found > 0 { 0 } else { 1 };
+}
+\end{program}
+\begin{prints}
+poem.txt: violets are blue,
+grep: cannot open missing.txt: No such file or directory
+\end{prints}
+
+Called as |grep 'v?ol*blue' poem.txt missing.txt|, it finds one line in the poem and complains about the other file. The quotes are for the shell, which would otherwise try to replace the star itself.
+
+The case of the star deserves a second look. It has two ways to go on: give the star nothing more, and go to the next character of the pattern; or let it take one character, and stay. If the first doesn't work out, the second is tried. The \Verb!||! expresses exactly this. In three lines we have a search with backtracking.
+
+The price is that patterns with many stars can take very long on lines that almost fit, because each star tries everything the others leave it. The exercises suggest a cure.
+
+Look also at what |main| doesn't know. It knows nothing of files or patterns. |search| knows nothing of options, and |fits| nothing of lines. Each can be tested, replaced or used elsewhere on its own.
+
+\begin{exercise}{grepoptions}
+Add the options |-i| to ignore the difference between capitals and small letters, |-n| for line numbers, and |-c| to print only the number of lines found.
+\end{exercise}
+
+\begin{exercise}{grepclass}
+Add character classes: |[abc]| for one of these characters, |[a-z]| for a range, |[^abc]| for anything else.
+\end{exercise}
+
+\begin{exercise}{grepstar}
+It is enough to remember the last star seen. If something doesn't fit later, go back there and let it take one more character; going back to earlier stars can't help. Why not? Rewrite |fits| as a loop on this principle.
+\end{exercise}
+
+\section{Random Numbers and Time}
+
+|std.random| makes random numbers from a \emph{seed}. The same seed always gives the same numbers, so a program that misbehaves can be made to do it again:\index{random numbers}
+
+\begin{program}
+import std.random;
+
+func main() {
+    mut r = random.new(1);
+    mut seen = [0; 7];
+    for i in 0..6000 {
+        seen[r.between(1, 6)] += 1;
+    }
+    mut fair = true;
+    for side in 1..=6 {
+        fair = fair && seen[side] > 900 && seen[side] < 1100;
+    }
+    print("a fair die:", fair);
+}
+\end{program}
+\begin{prints}
+a fair die: true
+\end{prints}
+
+Use |random.from_time()| for different numbers on each run. These generators are for games, tests and simulations. They are not for passwords or anything else that somebody might want to guess.
+
+|os.now_ms()| gives the time in milliseconds since the beginning of 1970, which serves to measure how long something takes: ask before, ask after, and subtract.
+
+\begin{exercise}{shuffle}
+Write a function that shuffles a list so that every order is equally likely. Then convince yourself that yours does that.
+\end{exercise}
+
+\begin{exercise}{guess}
+Write the game in which the computer thinks of a number from 1 to 100 and answers guesses with ``higher'' or ``lower''. Then write the program that plays it.
+\end{exercise}

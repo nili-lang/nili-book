@@ -1,0 +1,78 @@
+\documentclass[10pt,twoside,openright]{book}
+\usepackage{array}
+\usepackage{fvextra}
+\usepackage[paperwidth=7in,paperheight=9.25in,inner=0.95in,outer=0.8in,top=0.95in,bottom=0.85in,headsep=0.25in]{geometry}
+\usepackage{fontspec}
+\setmainfont{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic]
+\setmonofont{DejaVu Sans Mono}[Scale=0.78]
+\usepackage{microtype,titlesec,booktabs,longtable,enumitem,fancyhdr,imakeidx,needspace}
+\usepackage[hidelinks,bookmarksnumbered]{hyperref}
+\hypersetup{pdftitle={The Nili Programming Language},pdfsubject={Programming languages}}
+\makeindex[intoc,columns=2]
+
+\titleformat{\chapter}[display]{\normalfont\bfseries\raggedleft}{\LARGE\chaptertitlename\ \thechapter}{0.6em}{\Huge}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalfont\bfseries}{\thesubsection}{0.7em}{}
+\pagestyle{fancy}
+\fancyhf{}
+\setlength{\headheight}{14pt}
+\fancyhead[LE]{\small\thepage\quad\MakeUppercase{\leftmark}}
+\fancyhead[RO]{\small\MakeUppercase{\rightmark}\quad\thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\renewcommand{\sectionmark}[1]{\markright{\thesection\ \ #1}}
+\setlength{\parindent}{1.3em}
+\setlist{itemsep=0.15em,topsep=0.4em}
+\emergencystretch=2em
+
+% code. check.py reads the sources: program is a whole file, body is the inside of main, and both are built and run.
+% output is what they must print, module is another file next to the program, plain is shown and not checked.
+% a line of %% right before a block says how: error, exit N, args A B, stdin TEXT, file NAME, freestanding, skip-output
+\fvset{breaklines=true,breakindent=2em,breaksymbolleft={},xleftmargin=1.6em,samepage=false,listparameters={\setlength{\topsep}{0.55em plus 0.2em}}}
+\DefineVerbatimEnvironment{program}{Verbatim}{}
+\DefineVerbatimEnvironment{body}{Verbatim}{}
+\DefineVerbatimEnvironment{module}{Verbatim}{}
+\DefineVerbatimEnvironment{prints}{Verbatim}{}
+\DefineVerbatimEnvironment{plain}{Verbatim}{}
+\DefineShortVerb{\|}
+
+\newcounter{exercise}[chapter]
+\renewcommand{\theexercise}{\thechapter-\arabic{exercise}}
+\newenvironment{exercise}[1]{\par\medskip\noindent\refstepcounter{exercise}\label{ex:#1}\textbf{Exercise \theexercise.}\ }{\par\medskip}
+\newcommand{\solution}[1]{\par\medskip\needspace{4\baselineskip}\noindent\textbf{Exercise \ref{ex:#1}.}\ }
+\newcommand{\rulebox}[1]{\begin{center}\itshape #1\end{center}}
+
+\begin{document}
+\frontmatter
+\begin{titlepage}
+\raggedleft
+\vspace*{1.2in}
+{\fontsize{30}{34}\selectfont\bfseries THE\par\vspace{0.15in}\fontsize{44}{48}\selectfont NILI\par\vspace{0.15in}\fontsize{30}{34}\selectfont PROGRAMMING\par\vspace{0.1in}LANGUAGE\par}
+\vfill
+{\large Tuna Kılıç\par}
+\end{titlepage}
+\thispagestyle{empty}
+\vspace*{\fill}
+{\small\noindent This book describes Nili as it was in December 2026, after version 0.3.0. The language is young and
+still changes. Every complete program in the book, and every fragment that is said to print something, was
+built and run while the book was made, and its output compared with the page.\par}
+\cleardoublepage
+\tableofcontents
+\input{preface}
+\mainmatter
+\input{ch1}
+\input{ch2}
+\input{ch3}
+\input{ch4}
+\input{ch5}
+\input{ch6}
+\input{ch7}
+\input{ch8}
+\input{ch9}
+\appendix
+\input{appa}
+\input{appb}
+\input{appc}
+\backmatter
+\printindex
+\end{document}

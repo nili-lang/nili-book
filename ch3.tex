@@ -1,0 +1,411 @@
+\chapter{Control Flow}
+
+Statements are carried out one after another, unless the program says otherwise. This chapter is about the ways of saying otherwise: choosing, repeating, leaving early, and putting off until the end. Some have been used already, and here come their exact rules.
+
+\section{Statements and Blocks}
+
+A statement ends with a semicolon, except when it ends with a block. So there is a semicolon after a call, an assignment or a |return|, and none after the closing brace of an |if| or a loop.
+
+Braces group statements into a \emph{block}.\index{block} Variables made in a block exist until its end, and memory owned by them is freed
+there. A block can stand anywhere a statement can, all by itself, and is then a way of keeping some names, or some memory, for a short
+time only.
+
+\section{If and Else}
+
+The |if| statement\index{if@\texttt{if}} makes decisions:
+
+\begin{plain}
+if condition {
+    statements
+} else {
+    statements
+}
+\end{plain}
+
+The |else| part may be left out. The condition is a |bool|, with no parentheses. Since the braces are required, it is always clear
+which |if| an |else| belongs to, and adding a second statement to a branch can't go wrong.
+
+A choice among several is written
+
+\begin{plain}
+if condition {
+    statements
+} else if condition {
+    statements
+} else {
+    statements
+}
+\end{plain}
+
+At most one of the blocks is executed, the first whose condition holds. The last |else| is for all that remains. It is a good place for a |panic| when nothing should remain.
+
+As an example, here is a binary search. It finds a value in a sorted list by looking at the middle and throwing away the half where the value
+can't be:\index{binary search}
+
+\begin{program}
+// where x is in the sorted items, or None
+func search(items: []int, x: int) -> Option[int] {
+    mut low = 0;
+    mut high = len(items);
+
+    while low < high {
+        mid = low + (high - low) / 2;
+        if items[mid] < x {
+            low = mid + 1;
+        } else if items[mid] > x {
+            high = mid;
+        } else {
+            return Some(mid);
+        }
+    }
+    return None;
+}
+
+func main() {
+    primes = [2, 3, 5, 7, 11, 13, 17, 19, 23];
+    print(search(primes[..], 13).unwrap_or(-1));
+    print(search(primes[..], 14).unwrap_or(-1));
+}
+\end{program}
+\begin{prints}
+5
+-1
+\end{prints}
+
+The type |[]int| is a \emph{slice}\index{slice}, a view of some |int|s that belong to someone else. |primes[..]| makes one of the whole array.
+
+In each round there are three possibilities. The middle item is too small, and then so is everything before it. It is too large, and then so is everything after. Or we have found it.
+
+The loop keeps one thing true all the time: if |x| is anywhere, its position is at least |low| and less than |high|. Every branch either preserves that or returns. Getting a binary
+search right is notoriously hard, and the way to do it is to find such a sentence and check each line against it.
+
+\begin{exercise}{lowerbound}
+If the list contains |x| several times, our search finds any one of them. Change it so that it always finds the first.
+\end{exercise}
+
+\section{Match}
+
+The |match| statement\index{match@\texttt{match}} compares one value with a number of patterns and executes the \emph{arm} of the one that fits:
+
+\begin{program}
+// the days of a month in a year that isn't a leap year
+func days(month: int) -> int {
+    match month {
+        2 => { return 28; }
+        4 | 6 | 9 | 11 => { return 30; }
+        1..=12 => { return 31; }
+        _ => { panic(f"there is no month {month}"); }
+    }
+}
+
+func main() {
+    mut sum = 0;
+    for month in 1..=12 {
+        sum += days(month);
+    }
+    print(days(6), sum);
+}
+\end{program}
+\begin{prints}
+30 365
+\end{prints}
+
+A pattern here is a literal, a range, or several of these with \Verb!|! between them. The underscore fits everything. The arms are tried from top to
+bottom, and only the first that fits is executed. The order matters in |days|: 6 is also in the range |1..=12|, but by then it has been dealt with.
+
+|match| works on numbers, characters, |bool|s and text. If no arm fits, nothing happens.
+
+On an |enum|, the subject of Chapter 6, |match| is more powerful. There the patterns take the value apart, and they must cover every case. Options are
+enums, which is why the compiler insists on both |Some| and |None|.
+
+A |match| is at its best when it is a table. This one holds part of the Morse code:\index{Morse code}
+
+\begin{program}
+func morse(c: char) -> str {
+    match c {
+        'a' => { return ".-"; }
+        'e' => { return "."; }
+        'i' => { return ".."; }
+        'l' => { return ".-.."; }
+        'n' => { return "-."; }
+        'o' => { return "---"; }
+        's' => { return "..."; }
+        't' => { return "-"; }
+        ' ' => { return "/"; }
+        _ => { return "?"; }
+    }
+}
+
+func main() {
+    mut out = String.new();
+    for c in "nili sos" {
+        out.push(morse(c));
+        out.push(" ");
+    }
+    print(out.trim());
+}
+\end{program}
+\begin{prints}
+-. .. .-.. .. / ... --- ...
+\end{prints}
+
+\begin{exercise}{unmorse}
+Write the function that goes the other way, from |"-. .. .-.. .."| to |"nili"|. The method |split| cuts a text at every blank.
+\end{exercise}
+
+\section{While and Do}
+
+In
+
+\begin{plain}
+while condition {
+    statements
+}
+\end{plain}
+
+\noindent the condition comes first, so the body may not be executed at all.\index{while@\texttt{while}} Usually that is just what is wanted. A loop that goes through a list should do nothing for an empty one, without being told.
+
+Now and then the condition depends on something the body works out first. Then the test belongs at the end:\index{do@\texttt{do}}
+
+\begin{plain}
+do {
+    statements
+} while condition;
+\end{plain}
+
+An example is a calculation that improves a guess until it no longer changes. This one, known for some two thousand years, finds square roots. If |x| is too large a guess for the root of |n|, then |n / x| is too small, and the middle between them is better than both:\index{square root}
+
+\begin{program}
+func root(n: float) -> float {
+    mut x = n;
+    mut change = 0.0;
+    do {
+        better = (x + n / x) / 2.0;
+        change = abs(better - x);
+        x = better;
+    } while change > x * 1e-12;
+    return x;
+}
+
+func main() {
+    print(f"{root(2.0):.9} {root(1522756.0):.3}");
+}
+\end{program}
+\begin{prints}
+1.414213562 1234.000
+\end{prints}
+
+There is nothing to test before the first round, because there is no |change| yet. |change| has to be made outside the loop, as the condition isn't part of the body and can't see what is made there.
+
+A |while let| goes on as long as a pattern fits. It suits everything that hands out things until there are none left, like |read_line|, or the method |pop|, which takes the last item off a list:
+
+\begin{body}
+mut plates = Vec.from(["red", "green", "blue"]);
+while let Some(plate) = plates.pop() {
+    print(plate);
+}
+\end{body}
+\begin{prints}
+blue
+green
+red
+\end{prints}
+
+There is an |if let| too, which runs its block once, if the pattern fits:\index{if let@\texttt{if let}}\index{while let@\texttt{while let}}
+
+\begin{body}
+if let Some(n) = parse_int("42") {
+    print("a number,", n);
+} else {
+    print("something else");
+}
+\end{body}
+\begin{prints}
+a number, 42
+\end{prints}
+
+Use them when only one case is interesting, and |match| when all are.
+
+\section{For}
+
+The |for| statement\index{for@\texttt{for}} walks over something:
+
+\begin{plain}
+for name in things {
+    statements
+}
+\end{plain}
+
+The things can be
+
+\begin{itemize}
+\item a range of integers, |a..b| without its end or |a..=b| with it,
+\item a text, which gives its characters,
+\item an array, a slice or a |Vec|, which give their items,
+\item anything that implements the trait |Iter|, which Chapter 6 explains.
+\end{itemize}
+
+The two ends of a range are evaluated once, before the first round. Changing a variable in them during the loop has no effect on how often it runs. If the start is not less than the
+end, the loop does nothing. Ranges only count upwards, in steps of one. For anything else there is |while|:
+
+\begin{body}
+mut i = 10;
+while i > 0 {
+    print(i);
+    i -= 3;
+}
+\end{body}
+\begin{prints}
+10
+7
+4
+1
+\end{prints}
+
+The loop variable is a new variable in each round, and can't be assigned to.
+
+A loop can contain another. The sieve of Eratosthenes finds prime numbers by crossing out, for each prime, all of its multiples. What is never crossed out is prime:\index{sieve of Eratosthenes}
+
+\begin{program}
+LIMIT = 50;
+
+func main() {
+    mut crossed = [false; 51];
+    mut line = String.new();
+    for n in 2..=LIMIT {
+        if !crossed[n] {
+            line.push(f"{n} ");
+            mut multiple = n * n;
+            while multiple <= LIMIT {
+                crossed[multiple] = true;
+                multiple += n;
+            }
+        }
+    }
+    print(line.trim());
+}
+\end{program}
+\begin{prints}
+2 3 5 7 11 13 17 19 23 29 31 37 41 43 47
+\end{prints}
+
+The outer loop goes up by one and is a |for|. The inner goes up by |n| and has to be a |while|. It can start at |n * n|, since a smaller multiple of |n| has a smaller prime factor and has been crossed out already.
+
+\begin{exercise}{goldbach}
+It is believed that every even number above 2 is the sum of two primes. Use the sieve to check this up to 10\,000, and print the number that can be written in the most ways.
+\end{exercise}
+
+\section{Break and Continue}
+
+|break| leaves the innermost |while|, |do| or |for| at once.\index{break@\texttt{break}} |continue| ends the current round and goes on with the next: for a |while| or |do| the
+condition is tested, for a |for| the next item is taken.\index{continue@\texttt{continue}}
+
+This function tells where two texts begin to differ. There is no point in looking further once they do:
+
+\begin{program}
+// how many characters a and b have in common at the start
+func common(a: str, b: str) -> int {
+    x = a.chars();
+    y = b.chars();
+    mut n = 0;
+    while n < min(len(x), len(y)) {
+        if x[n] != y[n] {
+            break;
+        }
+        n += 1;
+    }
+    return n;
+}
+
+func main() {
+    print(common("interval", "internet"), common("a", "b"), common("so", "sofa"));
+}
+\end{program}
+\begin{prints}
+5 0 2
+\end{prints}
+
+|continue| is for getting the uninteresting cases out of the way at the top, so that the rest of the body can deal with the interesting one without being indented further and further:
+
+\begin{plain}
+for line in lines {
+    if line.starts_with("//") {
+        continue;
+    }
+    ...
+}
+\end{plain}
+
+There is no |goto| and there are no labels, so a |break| can't leave two loops together. When that is needed, the usual answer is to make the loops a function of their own and |return| from
+it, and the function generally turns out to have a good name:
+
+\begin{program}
+// the first pair of items that adds up to sum
+func find_pair(items: []int, sum: int) -> Option[[int; 2]] {
+    for i in 0..len(items) {
+        for j in i + 1..len(items) {
+            if items[i] + items[j] == sum {
+                return Some([items[i], items[j]]);
+            }
+        }
+    }
+    return None;
+}
+
+func main() {
+    items = [4, 9, 1, 12, 7];
+    if let Some(pair) = find_pair(items[..], 19) {
+        print(pair[0], pair[1]);
+    }
+}
+\end{program}
+\begin{prints}
+12 7
+\end{prints}
+
+\section{Defer}\label{sec:defer}
+
+\index{defer@\texttt{defer}}The statement
+
+\begin{plain}
+defer statement;
+\end{plain}
+
+\noindent puts a statement off until the block it stands in ends, \emph{however} it ends: by reaching its closing brace, by a |return|, a |break|, or a
+|?| (Chapter 7). Several deferred statements are executed in reverse order, the last one first:
+
+\begin{program}
+func work(early: bool) {
+    print("open");
+    defer print("close");
+    if early {
+        return;
+    }
+    print("work");
+}
+
+func main() {
+    work(false);
+    work(true);
+}
+\end{program}
+\begin{prints}
+open
+work
+close
+open
+close
+\end{prints}
+
+This keeps the two halves of a thing together in the text, such as opening and closing, or printing a heading and a footing, even when they are far apart in time. Nili programs need it less than you may
+think, because memory is freed without being asked. Its main use is with resources that come from C or from the operating system.
+
+A deferred statement sees the variables as they are when it runs, not as they were when it was deferred.
+
+\begin{exercise}{runs}
+Write a function that shortens texts with many repeated characters, so that |aaaabccc| becomes |4ab3c|, and one that restores them. What about texts that contain digits?
+\end{exercise}
+
+\begin{exercise}{calendar}
+Write a program that prints a calendar for a month, given the number of days and the weekday of the first.
+\end{exercise}

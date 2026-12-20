@@ -1,0 +1,349 @@
+\chapter{Errors}
+
+Things go wrong in two ways. A file may be missing, a user may type nonsense, a connection may break. None of that is the program's fault, and a good program expects it. Then there are mistakes in the program itself: an index beyond the end, a sum that doesn't fit, a case that
+``can't happen''. Nili treats these two differently. The first kind are values, which functions return and callers look at. The second kind stop the program.
+
+There are no exceptions. A function that can fail says so in its type, and nothing jumps past you unseen.
+
+\section{Option}
+
+An |Option[T]| is either |Some(x)|, with a value of type |T|, or |None|.\index{Option@\texttt{Option}} It is the type for things that may be absent: the position of a character that may not occur, the last item of a list that may be empty, the next line when there may be none.
+
+We have used it from the first chapter on. Here are all the ways to look into one:
+
+\begin{program}
+func first_vowel(word: str) -> Option[char] {
+    for c in word {
+        match c {
+            'a' | 'e' | 'i' | 'o' | 'u' => { return Some(c); }
+            _ => {}
+        }
+    }
+    return None;
+}
+
+func main() {
+    match first_vowel("rhythm") {           // both cases
+        Some(c) => { print("has", c); }
+        None => { print("has no vowel"); }
+    }
+    if let Some(c) = first_vowel("stone") { // only one of them
+        print("has", c);
+    }
+    print(first_vowel("sky").unwrap_or('-'));  // a value to use instead
+    print(first_vowel("sky").is_none());       // only the question
+    print(first_vowel("moon").unwrap());       // sure that it is there
+}
+\end{program}
+\begin{prints}
+has no vowel
+has o
+-
+true
+o
+\end{prints}
+
+In many languages every reference may be ``null'', and a program crashes when it forgets to ask. The trouble isn't that there is a way to say \emph{nothing}. It is that the types don't tell where nothing is possible. An |int| in Nili is always a number. Only an |Option[int]| may be absent, and it can't be added to
+something before it has been taken apart.
+
+\section{Result}
+
+When the caller will want to know \emph{why} something failed, use |Result[T, E]|. It is either |Ok(x)| with the value or |Err(e)| with an explanation.\index{Result@\texttt{Result}} The library reads and writes files this way:
+
+\begin{program}
+func main() {
+    match read_file("no-such-file") {
+        Ok(text) => { print(len(text), "bytes"); }
+        Err(message) => { print(message); }
+    }
+}
+\end{program}
+\begin{prints}
+cannot open no-such-file: No such file or directory
+\end{prints}
+
+Let us write a function of our own that can fail. It reads a time of day like |17:45| and returns the minutes since midnight:
+
+\begin{program}
+func number_below(text: str, limit: int) -> Result[int, String] {
+    match parse_int(text) {
+        Some(n) => {
+            if n >= 0 && n < limit {
+                return Ok(n);
+            }
+            return Err(f"{n} is not between 0 and {limit - 1}");
+        }
+        None => { return Err(f"'{text}' is not a number"); }
+    }
+}
+
+func minutes(time: str) -> Result[int, String] {
+    parts = time.split(":");
+    if len(parts) != 2 {
+        return Err(f"'{time}' should look like 17:45");
+    }
+    hour = number_below(parts[0], 24)?;
+    minute = number_below(parts[1], 60)?;
+    return Ok(hour * 60 + minute);
+}
+
+func main() {
+    for time in ["17:45", "24:10", "noon", "8:3o"] {
+        match minutes(time) {
+            Ok(m) => { print(time, "is minute", m); }
+            Err(message) => { print("error:", message); }
+        }
+    }
+}
+\end{program}
+\begin{prints}
+17:45 is minute 1065
+error: 24 is not between 0 and 23
+error: 'noon' should look like 17:45
+error: '3o' is not a number
+\end{prints}
+
+An error message is written for somebody who can't see the program. It should contain the offending thing itself, and what would have been right.
+
+\section{Passing Errors On}
+
+The question mark in |minutes| does what would otherwise take four lines:\index{question mark operator@\texttt{?} operator}
+
+\begin{plain}
+hour = number_below(parts[0], 24)?;
+
+mut hour = 0;                           // the same, written out
+match number_below(parts[0], 24) {
+    Ok(n) => { hour = n; }
+    Err(message) => { return Err(message); }
+}
+\end{plain}
+
+After an |Ok|, its value is the value of the expression, and the function goes on. After an |Err|, the function returns that error at once. The body of |minutes| thus reads like a program in which nothing fails, and yet each place that can fail is marked with a character that the eye can find.
+
+The |?| also works on options, and returns |None|. The function it is in must return the same kind of thing:
+
+%% error
+\begin{program}
+func half(text: str) -> Result[int, String] {
+    n = parse_int(text)?;
+    return Ok(n / 2);
+}
+
+func main() {
+    print(half("10").unwrap());
+}
+\end{program}
+\begin{prints}
+main.nili:2:24: error: ? on an Option needs the function to return an Option
+ 2 |     n = parse_int(text)?;
+   |                        ^
+\end{prints}
+
+\noindent |parse_int| gives an option, which has no message to pass on. That is a good question by the compiler: what \emph{should} the message be? Write a |match|, as |number_below| does, and say it.
+
+\section{Errors as Enums}
+
+A message in a |String| is fine when a person will read it. If the program itself has to react differently to different errors, use an enum:\index{error types}
+
+\begin{program}
+enum AccountError {
+    Unknown(String),
+    TooLittle(int),
+}
+
+impl Show for AccountError {
+    func show(&self) -> String {
+        match self {
+            AccountError.Unknown(name) => { return f"no account '{name}'"; }
+            AccountError.TooLittle(missing) => { return f"{missing} too little"; }
+        }
+    }
+}
+
+struct Bank { balance: Map[String, int] }
+
+impl Bank {
+    func withdraw(mut self, name: str, amount: int) -> Result[int, AccountError] {
+        if !self.balance.contains(name) {
+            return Err(AccountError.Unknown(String.from(name)));
+        }
+        left = self.balance[name] - amount;
+        if left < 0 {
+            return Err(AccountError.TooLittle(-left));
+        }
+        self.balance[name] = left;
+        return Ok(left);
+    }
+}
+
+func main() {
+    mut bank = Bank { balance: Map.new() };
+    bank.balance.insert(String.from("ada"), 100);
+
+    print(bank.withdraw("ada", 30).unwrap());
+    match bank.withdraw("ada", 90) {
+        Ok(left) => { print("left:", left); }
+        Err(e) => {
+            print("refused:", e);
+            if let AccountError.TooLittle(n) = e {
+                print("a loan of", n, "would help");
+            }
+        }
+    }
+    if let Err(e) = bank.withdraw("bob", 5) {
+        print(e);
+    }
+}
+\end{program}
+\begin{prints}
+70
+refused: 20 too little
+a loan of 20 would help
+no account 'bob'
+\end{prints}
+
+Patterns don't go into each other, so there is a |match| for the result, and inside it an |if let| for the error. With the |Show|, errors can be printed as easily as text. The caller may look into them, or not.
+
+\section{Taking Things Back}
+
+There is a problem that error handling usually leaves to the programmer, and which is the source of many subtle faults. A function changes several things, and fails in the middle. What about the changes it has already made?
+
+Consider moving money from one account to another. First one balance goes up, then the other goes down, unless there isn't enough. If the second step fails, the first has to be reversed, or money has been created. The |undo| block does that:\index{undo@\texttt{undo}}
+
+\begin{program}
+struct Bank { balance: Vec[int], moves: int }
+
+impl Bank {
+    func take(mut self, from: int, amount: int) -> Result[int, String] {
+        if self.balance[from] < amount {
+            return Err(f"account {from} has only {self.balance[from]}");
+        }
+        self.balance[from] -= amount;
+        return Ok(self.balance[from]);
+    }
+
+    func move_money(mut self, from: int, to: int, amount: int) -> Result[int, String] {
+        undo {
+            self.moves += 1;
+            self.balance[to] += amount;
+            self.take(from, amount)?;
+        }
+        return Ok(amount);
+    }
+}
+
+func main() {
+    mut bank = Bank { balance: Vec.from([100, 0]), moves: 0 };
+    for amount in [70, 70] {
+        match bank.move_money(0, 1, amount) {
+            Ok(n) => { print("moved", n); }
+            Err(message) => { print(message); }
+        }
+        print(bank.balance[0], bank.balance[1], bank.moves);
+    }
+}
+\end{program}
+\begin{prints}
+moved 70
+30 70 1
+account 0 has only 30
+30 70 1
+\end{prints}
+
+The second time, account 1 has already got its 70 and |moves| has been counted up when |take| fails. The |?| leaves the block with an error, so everything the block has changed goes back to what it was before. The caller gets the error, and a bank in which nothing has happened.
+
+The block is undone when it is left by a |?| that fails, or by a |return| of an |Err| or a |None|. In every other case its changes stay. What goes back is everything that outlives the function: what |self| and other |&mut| parameters refer to, and globals, even those changed by functions called from the block.
+
+What can't be taken back is what has left the program. Printed lines are printed and written files are written. So do the things that can fail first, and the things that can't be undone last.
+
+The block costs something: what it may change is copied beforehand. Changing a single item or pushing one saves just that. Passing a whole list to a function that may change it saves the list. For small things don't give it a thought. With a list of a million items in a tight loop, do.
+
+In other languages the same is achieved by working on a copy, or with carefully written clean-up code that is hardly ever tested, as it only runs when something goes wrong. An |undo| can't be forgotten halfway, and the compiler complains about one in which nothing can fail.
+
+\begin{exercise}{undoall}
+Write a function that applies a list of moves, each with a |from|, a |to| and an amount. Either all of them happen, or none.
+\end{exercise}
+
+\begin{exercise}{undohand}
+Write |move_money| without |undo|. Then add a third thing that can fail, such as a limit for the receiving account. Which version was easier to change?
+\end{exercise}
+
+\section{Panics}
+
+A \emph{panic} stops the program, prints a message with the place where it happened, and ends with the exit code 101.\index{panic}
+
+%% exit 101
+\begin{program}
+func average(v: &Vec[int]) -> int {
+    mut sum = 0;
+    for x in v {
+        sum += x;
+    }
+    return sum / len(v);
+}
+
+func main() {
+    print(average(&Vec.from([1, 2, 6])));
+    empty: Vec[int] = Vec.new();
+    print(average(&empty));
+}
+\end{program}
+\begin{prints}
+3
+panic at main.nili:6:16: division by zero
+\end{prints}
+
+These cause a panic: an overflow, a division by zero, an index or slice outside its list, a key that isn't in a map, |unwrap| on nothing, a conversion to a |char| or enum that has no such value, and |panic("...")| in the program itself.
+
+A panic can't be caught. It would be wrong to go on: something has just proved to be different from what the program assumed, and nobody knows what else is. It is far better to stop at the first sign than to write wrong numbers into a file for a year. In C, the same mistakes often don't stop the program, and that is worse.
+
+So which should one use? If the cause is outside the program, such as input, files, or other machines, return a |Result| or |Option|. If the cause can only be a mistake in the program, panic. The function |average| is a borderline case. Is calling it with an empty list a mistake? If so, it is right as it stands, though the message could be better. If
+empty lists are normal, it should return an |Option[int]|.
+
+\begin{exercise}{averageopt}
+Change |average| to return an option.
+\end{exercise}
+
+\section{Errors at the Top}
+
+At some point an error has to be reported, usually in |main|. A command should write its complaints to the standard error output, so that they don't mix with its results, and should end with an exit code that isn't 0:\index{standard error}
+
+%% args missing.txt
+%% exit 1
+\begin{program}
+// prints files one after another, like cat
+
+import std.os;
+
+func show_files() -> Result[int, String] {
+    for i in 1..arg_count() {
+        text = read_file(arg(i))?;
+        print(text.trim());
+    }
+    return Ok(arg_count() - 1);
+}
+
+func main() -> int {
+    if let Err(message) = show_files() {
+        os.eprint(f"show: {message}");
+        return 1;
+    }
+    return 0;
+}
+\end{program}
+\begin{prints}
+show: cannot open missing.txt: No such file or directory
+\end{prints}
+
+The pattern is worth copying: one function that does the work and returns a |Result|, with question marks wherever something can fail, and a |main| that only turns the outcome into a message and a number. The name of the program in front of the message helps when it is one of several in a pipeline.
+
+There is also |os.exit(code)|, which ends the program from anywhere.\index{exit@\texttt{exit}} It skips all |defer|s, and a function that calls it can't be used in a program that wants to go on. Better return.
+
+\begin{exercise}{catgoeson}
+The program stops at the first file it can't read. The real |cat| complains and goes on with the next. Which is better? Write the other version, with a correct exit code.
+\end{exercise}
+
+\begin{exercise}{catdash}
+Let a |-| among the arguments stand for the standard input.
+\end{exercise}

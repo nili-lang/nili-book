@@ -1,0 +1,672 @@
+\chapter{Close to the Machine}
+
+So far the compiler has watched over us. It knows who owns what, checks indexes, and stops on overflow. But at the bottom of every system there is something that can't be checked: a C function that takes an address, a device that reacts when memory is written, an instruction for which there is no operator. This chapter is
+about writing that bottom layer in Nili. We will call C, build a memory allocator, and finally write a small kernel that runs on a bare machine.
+
+\section{\texttt{ikwid}}
+
+What the compiler can't check must stand in a block marked |ikwid|, which is short for ``I know what I'm doing'':\index{ikwid@\texttt{ikwid}}
+
+\begin{plain}
+ikwid {
+    statements the compiler can't vouch for
+}
+\end{plain}
+
+There are five such things: calling a C function, making a |String| from a C string, asking for the address inside a |Vec| or |String|, reading or writing through a raw pointer, and inline assembly. Nothing else changes inside of the block. Types are checked, ownership holds, and an index out of range is still a panic.
+
+A whole function can be marked instead, |ikwid func|. Its body is one big |ikwid| block, and callers need no mark of their own. So the word doesn't spread through the program. It stays where the responsibility is.
+
+The purpose is to make such places few, small, and easy to find. When a program misbehaves in a way that should be impossible, search for |ikwid|. A good habit is to wrap each dangerous operation in a small function which can't be misused, and to use only that function in the rest of the program.
+
+\section{Calling C}
+
+A function from C is declared with |extern func|:\index{extern func@\texttt{extern func}}\index{C, calling}
+
+\begin{program}
+extern func getpid() -> i32;
+extern func strlen(s: str) -> u64;
+
+func main() {
+    ikwid {
+        print(strlen("four"), getpid() > 0);
+    }
+}
+\end{program}
+\begin{prints}
+4 true
+\end{prints}
+
+The compiler believes the declaration. If it doesn't agree with the real C function, the program does something strange, so copy it with care. An |int| of C has 32 bits and is an |i32| here, a |long| on Linux is an |i64|, and a |size_t| is a |u64| or |uint|.
+
+An extern function can take and return numbers, |bool|, |char| and raw pointers. It can also take a |str|. C wants its strings to end with a zero byte, and Nili's don't have one, so a copy with a zero at the end is made for the time of the call. In the other direction a C string comes back as a |*u8|. The function |from_c| makes a |String| of it:\index{from c@\texttt{from\_c}}
+
+\begin{program}
+extern func getenv(name: str) -> *u8;
+
+// the variable from the environment, None when it isn't set
+ikwid func environment(name: str) -> Option[String] {
+    value = getenv(name);
+    if is_null(value) {
+        return None;
+    }
+    return Some(from_c(value));
+}
+
+func main() {
+    print(environment("PATH").is_some());
+    print(environment("SURELY_NOT_SET").is_some());
+}
+\end{program}
+\begin{prints}
+true
+false
+\end{prints}
+
+This is the wrapping just spoken of. C reports ``not there'' with a null pointer, which the caller may forget to check. |environment| turns that into an option, which can't be forgotten, and copies the text, so nobody needs to wonder who owns it. |main| contains nothing dangerous any more.
+
+The C library itself is always at hand. Other libraries are named when the program is built, |-lm| or |-lsqlite3|, as with a C compiler, and so are object files:
+
+\begin{plain}
+nili build app.nili -o app -lsqlite3
+nili build app.nili -o app helpers.o
+\end{plain}
+
+\subsection{Being Called from C}
+
+An |extern func| \emph{with} a body goes the other way. It is written in Nili and C can call it by its name. The C function |qsort| sorts anything, if it is given a function that compares two items:\index{qsort@\texttt{qsort}}
+
+\begin{program}
+extern func qsort(base: *int, count: uint, size: uint, compare: uint);
+
+extern func compare_ints(a: *int, b: *int) -> i32 {
+    ikwid {
+        x = a.read();
+        y = b.read();
+        return if x < y { -1 } else if x > y { 1 } else { 0 };
+    }
+}
+
+func sort(v: &mut Vec[int]) {
+    ikwid {
+        qsort(v.as_ptr(), uint(len(v)), size_of(int), uint(compare_ints));
+    }
+}
+
+func main() {
+    mut v = Vec.from([42, 7, 19]);
+    sort(&mut v);
+    print(v[0], v[1], v[2]);
+}
+\end{program}
+\begin{prints}
+7 19 42
+\end{prints}
+
+|v.as_ptr()| is the address of the first item, and |uint(compare_ints)| the address of the function. The address inside a list is good only as long as the list isn't changed, for it may move when it grows. Here C uses it and is done before anything else happens.
+
+\begin{exercise}{cstrings}
+Declare the C functions |fopen|, |fputs| and |fclose|, and write a structure |File| with the methods |open|, |write| and |close| around them. What can a user of your structure still do wrong?
+\end{exercise}
+
+\section{Raw Pointers}
+
+A |*T| is an address, and the claim that there is a |T| at that address. That is all. It doesn't own anything, nobody knows if it is valid, and it may be null. Unlike a reference it can be stored and returned:\index{raw pointer}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+|ptr_to(x)| & the address of a variable, field or item \\
+|ptr_from(n)| & the |uint| |n| as a pointer \\
+|uint(p)| & the pointer as a number \\
+|p.offset(n)| & the address |n| items further \\
+|p.read()|, |p.write(x)| & the thing at the address, needs |ikwid| \\
+|is_null(p)| & whether the address is 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{program}
+ikwid func main() {
+    mut a = [10, 20, 30];
+    p = ptr_to(a[0]);
+    print(p.read(), p.offset(1).read());
+    p.offset(2).write(99);
+    print(a[2], uint(p.offset(1)) - uint(p));
+}
+\end{program}
+\begin{prints}
+10 20
+99 8
+\end{prints}
+
+|offset| counts in items and not in bytes, so the next |int| is 8 bytes on. There is no check whether the array is that long. This is C's world, with C's dangers.
+
+Making and moving pointers is harmless, so only |read| and |write| need an |ikwid|. Both are \emph{volatile}: each is carried out, exactly once and in the order written.\index{volatile} The optimizer normally leaves out a write that is overwritten at once, and a read whose result it knows already. With a device behind the address, that would be wrong.
+
+If |p| points at a structure, |p.x| is a pointer to its field |x|. One writes |p.x.read()| and |p.x.write(5)|.
+
+\subsection{The Layout of Structures}
+
+The fields of a structure lie in memory in the order of their declaration, as in C, and with gaps where a field needs a round address. When a device or file format demands that there are no gaps, mark the structure |packed|:\index{packed@\texttt{packed}}
+
+\begin{program}
+struct Loose { kind: u8, length: u32 }
+struct Tight packed { kind: u8, length: u32 }
+
+func main() {
+    print(size_of(Loose), size_of(Tight), align_of(Loose));
+}
+\end{program}
+\begin{prints}
+8 5 4
+\end{prints}
+
+A variable can demand a round address itself, with |align|, as in |mut table: [u64; 512] align(4096) = [0; 512];|. It must be a power of two.
+
+\section{A Memory Allocator}
+
+When a |String| grows, its memory comes from a function named |malloc|. Where does |malloc| get it? Some large stretch of memory is given, and the allocator hands out pieces of it and takes them back. It is an instructive program, since it is the one place that can't rely on any memory management but its own.\index{memory allocator}
+
+Our version divides the stretch into blocks that follow each other without gaps. Each begins with a header, which holds the size of the block and whether it is in use:
+
+\begin{center}
+\small
+\begin{tabular}{*{6}{!{\vrule}c}!{\vrule}}
+\hline
+48, used & \quad 48 bytes\quad\ & 16, free & 16 bytes & 4000, free & \qquad 4000 bytes\qquad\ \\
+\hline
+\end{tabular}
+\end{center}
+
+The size leads from a header to the next one, so no list has to be kept. To allocate, walk along the blocks until a free one is large enough. If it is much larger, split it. To release a block, mark it as free.
+
+There is one danger. After many small pieces have come and gone, the memory would be full of small free blocks, with no room for a large one, although there is plenty of space in all. The remedy is to join free blocks that are neighbours. We do this during the walk: standing at a free block, look at what follows it, and swallow it if it is free too.
+
+%% file heap.nili
+%% keep
+\begin{module}
+// hands out pieces of one stretch of memory
+
+// stands in front of every block. size counts the bytes after it
+struct Header { size: uint, used: bool }
+
+mut first: *Header = ptr_from(0);
+mut end: uint = 0;
+
+pub ikwid func start(address: uint, size: uint) {
+    first = ptr_from(address);
+    end = address + size;
+    first.write(Header { size: size - size_of(Header), used: false });
+}
+
+func next(h: *Header, size: uint) -> *Header {
+    p: *Header = ptr_from(uint(h) + size_of(Header) + size);
+    return p;
+}
+
+pub ikwid func allocate(wanted: uint) -> *u8 {
+    size = (max(wanted, 1) + 15) / 16 * 16;
+    mut at = first;
+    while uint(at) < end {
+        mut h = at.read();
+        if !h.used {
+            // join it with the free blocks after it
+            mut after = next(at, h.size);
+            while uint(after) < end && !after.read().used {
+                h.size += size_of(Header) + after.read().size;
+                after = next(at, h.size);
+            }
+            if h.size >= size {
+                // what is left over becomes a block of its own
+                if h.size >= size + size_of(Header) + 16 {
+                    rest = next(at, size);
+                    rest.write(Header { size: h.size - size - size_of(Header), used: false });
+                    h.size = size;
+                }
+                h.used = true;
+                at.write(h);
+                return ptr_from(uint(at) + size_of(Header));
+            }
+            at.write(h);
+        }
+        at = next(at, h.size);
+    }
+    return ptr_from(0);
+}
+
+func header_of(p: *u8) -> *Header {
+    return ptr_from(uint(p) - size_of(Header));
+}
+
+pub ikwid func release(p: *u8) {
+    if !is_null(p) {
+        header_of(p).used.write(false);
+    }
+}
+
+pub ikwid func size_at(p: *u8) -> uint {
+    return header_of(p).size.read();
+}
+
+pub ikwid func free_bytes() -> uint {
+    mut sum: uint = 0;
+    mut at = first;
+    while uint(at) < end {
+        h = at.read();
+        if !h.used {
+            sum += h.size;
+        }
+        at = next(at, h.size);
+    }
+    return sum;
+}
+\end{module}
+
+Every size is rounded up to a multiple of 16. Since the header takes 16 bytes too, and the stretch begins at a multiple of 16, all blocks do, which is the strictest alignment any ordinary type asks for. |max(wanted, 1)| sees to it that a request for nothing gets an address of its own.
+
+The expression |at.read()| copies the header into the variable |h|, where it can be changed at leisure. Only |at.write(h)| puts it back. |header_of(p).used| is a pointer to a single field, and |release| writes just that one.
+
+The allocator can be tried out on an array, long before there is a kernel for it:
+
+%% keep
+\begin{program}
+import heap;
+
+mut memory: [u8; 1024] align(16) = [0; 1024];
+
+ikwid func main() {
+    heap.start(uint(ptr_to(memory)), 1024);
+    print(heap.free_bytes());
+
+    a = heap.allocate(100);
+    b = heap.allocate(200);
+    print(uint(b) - uint(a), heap.free_bytes());
+
+    heap.release(a);
+    c = heap.allocate(50);
+    print(c == a);
+
+    heap.release(b);
+    heap.release(c);
+    print(is_null(heap.allocate(1000)), is_null(heap.allocate(2000)));
+}
+\end{program}
+\begin{prints}
+1008
+128 656
+true
+false true
+\end{prints}
+
+Let us check by hand. The whole has 1024 bytes less one header, 1008. A request for 100 takes 112 and a header, so the next block is 128 bytes on. The place of |a| is reused for |c|. When all is free again, the pieces are joined into one that can hold 1000 bytes, and 2000 is more than there is.
+
+It is simple, and not the fastest. The walk begins at the first block each time, and takes longer the more blocks there are. Real allocators keep separate lists of free blocks for different sizes. But this one fits on a page and works, and we shall soon use it in earnest.
+
+\begin{exercise}{nextfit}
+Let the search begin where the last one ended. Measure the difference with ten thousand blocks.
+\end{exercise}
+
+\begin{exercise}{heapcheck}
+Write a function |check| which walks through all blocks and panics if something is wrong with them, like a size that isn't a multiple of 16 or a walk that doesn't arrive exactly at the end. Then write beyond the end of a block on purpose.
+\end{exercise}
+
+\begin{exercise}{doublefree}
+What happens when a block is released twice? When an address is released that never came from |allocate|? How could |release| notice?
+\end{exercise}
+
+\section{Assembly}
+
+A few things can only be said in the language of the processor. The builtin |asm| puts instructions into the program:\index{assembly}
+
+%% keep
+\begin{program}
+// works on x86-64 only
+
+ikwid func add_with_carry(a: u64, b: u64, carry: &mut u8) -> u64 {
+    return asm("addq $3, $0\n setc $1", "=&r,=q,0,r", &mut *carry, a, b);
+}
+
+func main() {
+    mut carry: u8 = 0;
+    sum = add_with_carry(0xffff_ffff_ffff_ffff, 2, &mut carry);
+    print(sum, carry);
+}
+\end{program}
+\begin{prints}
+1 1
+\end{prints}
+
+The first argument is the code, the second describes where its operands are. |"=r"| is a result in some register, |"r"| an input in some register, |"{dx}"| one in the register |dx|, and |"0"| an input in the same place as operand 0. An |=| marks what is written; the first of these is the value of the |asm| and others go to places given with |&mut|. After them come the
+inputs. In the code, |$0|, |$1| and so on are the operands, outputs first. If the code changes a register or memory that isn't mentioned, say so with |"~{rax}"| or |"~{memory}"|.
+
+The constraints are those of LLVM, and the instructions are written in AT\&T syntax on x86. They are checked when the program is compiled, but nobody checks that they do what the constraints say. Keep them short: one function, one instruction.
+
+Often there is no need for assembly. The compiler knows the instructions of the processor well, and turns loops that count bits, or |wrapping_mul| and shifts, into the single instruction you had in mind. Look at the result of |nili -l| before doing it by hand.
+
+\section{Without an Operating System}
+
+A kernel can't call the operating system, since it \emph{is} the operating system. There is no C library, no |print|, no files and no |main|. Nili compiles for such surroundings with\index{freestanding}
+
+\begin{plain}
+nili build kernel.nili -o kernel.o --freestanding --target aarch64
+\end{plain}
+
+\noindent The language stays the same, down to |String|, |Vec| and |Map|. But what used to come from outside has to be supplied by the program:
+
+\begin{itemize}
+\item a function |panic|, for when something goes wrong,
+\item |malloc|, |realloc| and |free|, if it uses anything that grows,
+\item |memcpy|, |memmove|, |memset| and |memcmp|, which the compiler uses to move larger values about,
+\item a place to start, called from a few lines of assembly.
+\end{itemize}
+
+\section{A Small Kernel}
+
+We shall now write a kernel. It starts on a bare machine, says hello, and offers a prompt at which a few commands can be given. The machine is the one named |virt| that the emulator QEMU provides for 64 bit ARM processors. It has been chosen for its simplicity: it loads our file into memory and jumps to it, and its serial port needs no setup. Nothing but QEMU and the linker |ld.lld| is needed, whatever
+computer you have.\index{kernel}
+
+The kernel has five files. The first is |heap.nili|, the allocator from above, without a change. The second talks to the outside.
+
+\subsection{The Serial Port}
+
+The machine's serial port is a device with a few \emph{registers} that appear at fixed addresses in memory. Writing a number to the first sends a byte to the terminal, and reading it gets a byte that was typed. A second register has a bit that says when there is nothing to read:\index{memory mapped device}
+
+%% file uart.nili
+%% keep
+\begin{module}
+// the serial port
+
+UART_DATA: uint = 0x0900_0000;      // the serial port
+UART_FLAGS: uint = 0x0900_0018;
+RECEIVE_EMPTY: u32 = 1 << 4;
+
+pub ikwid func put(b: u8) {
+    port: *u32 = ptr_from(UART_DATA);
+    port.write(u32(b));
+}
+
+pub ikwid func get() -> u8 {
+    flags: *u32 = ptr_from(UART_FLAGS);
+    while flags.read() & RECEIVE_EMPTY != 0 {}
+    port: *u32 = ptr_from(UART_DATA);
+    return u8(port.read());
+}
+
+pub func write(text: str) {
+    ikwid {
+        bytes = text.as_ptr();
+        for i in 0..len(text) {
+            put(bytes.offset(i).read());
+        }
+    }
+}
+\end{module}
+
+The loop in |get| does nothing but look at the flag until it changes. An ordinary variable would never change by itself, and an optimizer would be entitled to assume that. Here it matters that |read| is volatile.
+
+The function |write| uses |as_ptr| and not a |for| loop over the text. The reason is that |for| makes a list of characters first, for which it needs memory, and we want to be able to print a message even when there is none, or when the allocator isn't running yet.
+
+\subsection{What the Compiler Needs}
+
+The third file supplies the functions listed in the last section. C has fixed their names and what they do, and so they are |extern func|s:
+
+%% file needs.nili
+%% keep
+\begin{module}
+// what the compiler expects a kernel to have
+
+import heap;
+
+extern func malloc(size: uint) -> *u8 {
+    p = heap.allocate(size);
+    if is_null(p) {
+        panic("out of memory");
+    }
+    return p;
+}
+
+extern func free(p: *u8) {
+    heap.release(p);
+}
+
+extern func realloc(old: *u8, size: uint) -> *u8 {
+    p = malloc(size);
+    if !is_null(old) {
+        memcpy(p, old, min(heap.size_at(old), size));
+        free(old);
+    }
+    return p;
+}
+
+extern func memcpy(to: *u8, from: *u8, n: uint) -> *u8 {
+    ikwid {
+        for i in 0..int(n) {
+            to.offset(i).write(from.offset(i).read());
+        }
+    }
+    return to;
+}
+
+extern func memmove(to: *u8, from: *u8, n: uint) -> *u8 {
+    if uint(to) <= uint(from) {
+        return memcpy(to, from, n);
+    }
+    ikwid {
+        mut i = int(n);
+        while i > 0 {
+            i -= 1;
+            to.offset(i).write(from.offset(i).read());
+        }
+    }
+    return to;
+}
+
+extern func memset(to: *u8, value: i32, n: uint) -> *u8 {
+    ikwid {
+        for i in 0..int(n) {
+            to.offset(i).write(u8(value));
+        }
+    }
+    return to;
+}
+
+extern func memcmp(a: *u8, b: *u8, n: uint) -> i32 {
+    ikwid {
+        for i in 0..int(n) {
+            x = a.offset(i).read();
+            y = b.offset(i).read();
+            if x != y {
+                return i32(x) - i32(y);
+            }
+        }
+    }
+    return 0;
+}
+\end{module}
+
+The allocator does the work for the first three. |realloc| gets a new block, copies what fits, and releases the old. Moving bytes one at a time is slow, but hard to get wrong. |memmove| allows its two stretches to overlap, and so it must copy from the far end if the target lies behind the source. Otherwise it would overwrite bytes that it still has to read.
+
+There is a trap here. An optimizer recognizes a loop that fills memory and replaces it with a call to |memset|, and in |memset| itself that leads to an endless recursion. The volatile |write| prevents it.
+
+\subsection{Where Things Go}
+
+The \emph{linker script} |kernel.ld| says where everything goes. The machine's memory starts at address |0x40000000|, and QEMU leaves the first part to itself:
+
+%% file kernel.ld
+\begin{module}
+ENTRY(_start)
+SECTIONS {
+    . = 0x40080000;
+    .text   : { *(.text.start) *(.text*) }
+    .rodata : { *(.rodata*) }
+    .data   : { *(.data*) *(.got*) }
+    .bss    : { *(.bss*) }
+    . = ALIGN(16);
+    . = . + 64K;
+    stack_top = .;
+    heap_start = .;
+}
+\end{module}
+
+\noindent After the program come 64 kilobytes for the stack, which grows downwards from |stack_top|, and after it the memory for the allocator.
+
+\subsection{The Kernel Proper}
+
+And now the main file, |kernel.nili|:
+
+%% freestanding
+%% boot
+%% stdin echo hello, you
+%% stdin memory
+%% stdin dance
+%% stdin history
+%% stdin off
+\begin{program}
+// a small kernel for a 64 bit arm machine, the virt machine of qemu
+
+import heap;
+import needs;
+import uart;
+
+// the first instructions: give the processor a stack, then call kmain
+ikwid {
+    asm(".section .text.start, \"ax\"");
+    asm(".globl _start");
+    asm("_start:\n adrp x0, stack_top\n add x0, x0, :lo12:stack_top\n mov sp, x0\n bl kmain");
+    asm(".text");
+}
+
+// where the linker script says free memory begins
+extern mut heap_start: u8;
+
+ikwid func print(text: str) {
+    uart.write(text);
+    uart.write("\r\n");
+}
+
+ikwid func power_off() {
+    asm("hvc #0", "{x0}", uint(0x8400_0008));
+}
+
+ikwid func panic(message: str) {
+    uart.write("panic: ");
+    print(message);
+    power_off();
+}
+
+func edit_line() -> String {
+    mut line: Vec[u8] = Vec.new();
+    while true {
+        mut b: u8 = 0;
+        ikwid { b = uart.get(); }
+        if b == u8('\r') || b == u8('\n') {
+            break;
+        }
+        if b == 127 || b == 8 {
+            if line.pop().is_some() {
+                uart.write("\x08 \x08");
+            }
+        } else {
+            line.push(b);
+            ikwid { uart.put(b); }
+        }
+    }
+    uart.write("\r\n");
+    line.push(0);
+    ikwid { return from_c(line.as_ptr()); }
+}
+
+func run(line: &String, history: &Vec[String]) {
+    words = line.words();
+    if len(words) == 0 {
+        return;
+    }
+    match words[0] {
+        "help" => { print("echo, history, memory, off"); }
+        "echo" => { print(line.slice(4, len(line)).trim()); }
+        "history" => {
+            for i in 0..len(history) {
+                print(f"{i + 1:3} {history[i]}");
+            }
+        }
+        "memory" => { ikwid { print(f"{heap.free_bytes()} bytes free"); } }
+        "off" => { ikwid { power_off(); } }
+        _ => { print(f"{words[0]}: what is that?"); }
+    }
+}
+
+extern func kmain() {
+    ikwid { heap.start(uint(ptr_to(heap_start)), 1024 * 1024); }
+    print("hello from a kernel written in nili");
+    mut history: Vec[String] = Vec.new();
+    while true {
+        uart.write("> ");
+        line = edit_line();
+        run(&line, &history);
+        history.push(line);
+    }
+}
+\end{program}
+
+These commands build and start it:
+
+\begin{plain}
+nili build kernel.nili -o kernel.o --freestanding --target aarch64
+ld.lld -T kernel.ld kernel.o -o kernel.elf
+qemu-system-aarch64 -M virt -cpu cortex-a53 -nographic -kernel kernel.elf
+\end{plain}
+
+\noindent and this is a conversation with it:
+
+\begin{prints}
+hello from a kernel written in nili
+> echo hello, you
+hello, you
+> memory
+1048240 bytes free
+> dance
+dance: what is that?
+> history
+  1 echo hello, you
+  2 memory
+  3 dance
+> off
+\end{prints}
+
+Let us go through it from the top. When the processor starts, it has no stack, and no compiled function can run without one. So the first instructions are in assembly, outside any function. They load the address of |stack_top|, put it in the stack pointer, and call |kmain|. The section name |.text.start| lets the linker script put them in front.
+
+The variable |heap_start| is declared, but not given a value: the linker script defines it. What it contains is of no interest, only where it is, and |ptr_to| gives that.
+
+A kernel has no |print|, so |ikwid func print| defines one, and in the same way |panic|. Every overflow and wrong index in the kernel ends up there. In C, a wrong index in a kernel silently damages something, and the machine fails an hour later in some other place. Here you get a message and it stops.
+
+|power_off| asks the machine to turn itself off, with a call that ARM machines have for the purpose.
+
+|edit_line| collects bytes until the return key. Terminals send the code 127 for the backspace key, and answering with backspace, space, backspace wipes the character from the screen. At the end a zero byte turns the bytes into a C string, from which |from_c| makes a |String|.
+
+And then look at |run| and |kmain|. These are ordinary Nili. They cut a line into words, |match| on the first, format numbers, and keep a history in a |Vec[String]|. The memory for all this comes from our own allocator, and it is given back when its owner goes out of scope, by the same rules as in every other program in this book. After a few commands, |memory| reports a little
+less than before, for the history has grown by some lines; nothing else is lost.
+
+That is perhaps the best argument for a language of this kind. The dangerous part of the kernel is small and is marked. All the rest is checked.
+
+\begin{exercise}{kernelcommands}
+Add a command |clear| that empties the screen (the bytes |\x1b[2J\x1b[H| do it), and one that repeats a line of the history by its number, like |!3|.
+\end{exercise}
+
+\begin{exercise}{kernelpanic}
+Make a command that divides by zero, and one that uses up all the memory. Do you get the messages you expect?
+\end{exercise}
+
+\begin{exercise}{kernelcalc}
+Put the calculator of Chapter 4 into the kernel. Floating point needs support functions here, so use |int|.
+\end{exercise}
+
+\begin{exercise}{kernelclock}
+The processor counts time in the register |cntvct_el0|, and |cntfrq_el0| says how many counts there are in a second. Read them with |asm("mrs $0, cntvct_el0", "=r")| and add a command that shows how long the kernel has been running.
+\end{exercise}
+
+\section{Where to Go from Here}
+
+A real kernel would go on from here with interrupts, so that it needn't wait in a loop for the keyboard; with page tables, to give each program a memory of its own; and with a way to load programs and switch between them. Each of these is a few hundred lines, and all of them are built from what this chapter has shown.
+
+If kernels are not your interest, the same techniques apply to a library for a database, a driver for a sensor, or a faster inner loop. And if nothing in this chapter is of interest to you, that is fine as well. Most programs never need the word |ikwid|.

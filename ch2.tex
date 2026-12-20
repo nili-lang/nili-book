@@ -1,0 +1,556 @@
+\chapter{Types, Operators and Expressions}
+
+The tour used numbers, characters and text without much ado. This chapter takes them one at a time: which types there are, how their values are written, what the operators do with them, and what happens at the edges, where a number gets too large or a conversion loses something. The edges are where programs go wrong.
+
+\section{Names}
+
+A name consists of letters, digits and underscores, and can't begin with a digit. |row|, |row2| and |Row| are three different names.\index{names}
+
+The compiler doesn't mind how you name things, but people have agreed on some habits, and the library follows them: |line_count| for variables and functions, |LINE_LIMIT| for constants, |LineCounter| for types. Some thirty words, such as |if|, |func| and |mut|, belong to the language and can't be names. Appendix A has the list.
+
+How long should a name be? As a rule, as long as the distance over which it is used. An |i| is perfectly clear in a loop of three lines. A global called |i| would be a crime.
+
+\section{Data Types}
+
+Everything is built from six basic types:\index{types!basic}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+|int| & whole number with a sign, 64 bits \\
+|uint| & whole number without a sign, 64 bits \\
+|float| & floating point number, 64 bits \\
+|bool| & |true| or |false| \\
+|char| & one character, a Unicode code point \\
+|str| & a piece of text that can be read \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+An |int| goes from $-2^{63}$ to $2^{63}-1$, about 9.2 quintillion either way. It is the same on every
+machine. Use |int| for ordinary numbers, also for those that can't be negative, like the length of a list. The type |uint| is for the
+special cases: addresses, bit patterns, hashes and counts that need the last bit.
+
+When the size matters, because there are a great many of something or because a file or a device fixes the layout, there
+are types of every size:\index{types!sized}
+
+\begin{center}
+\begin{tabular}{lllll}
+\toprule
+bits & 8 & 16 & 32 & 64 \\
+\midrule
+signed & |i8| & |i16| & |i32| & |i64| \\
+unsigned & |u8| & |u16| & |u32| & |u64| \\
+floating point & & & |f32| & |f64| \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The names |i64|, |u64| and |f64| are other names for |int|, |uint| and |float|. The 8 to 32 bit types are types of their own, with
+their own limits:
+
+\begin{body}
+small: u8 = 200;
+wide = int(small) * 2;
+print(small, wide, size_of(u8), size_of(int));
+\end{body}
+\begin{prints}
+200 400 1 8
+\end{prints}
+
+\noindent The operator-like function |size_of| gives the size of a type in bytes, as a |uint|.\index{size of@\texttt{size\_of}}
+
+\section{Constants}
+
+An integer constant is written as usual, |1234|. Underscores may separate groups of digits. A leading |0x| makes it
+hexadecimal, |0o| octal, and |0b| binary:
+
+\begin{body}
+print(1_000_000, 0xff, 0o17, 0b1010_0101);
+\end{body}
+\begin{prints}
+1000000 255 15 165
+\end{prints}
+
+An octal number needs its |0o|. A zero in front of a number means nothing, so nobody is surprised by it.
+
+An integer constant takes the type that is wanted where it stands. In |x: u8 = 200| the 200 is a |u8|, and a constant
+that doesn't fit is an error when the program is compiled. Where nothing in particular is wanted, it is an |int|.
+
+Floating point constants have a decimal point, an exponent, or both: |2.5|, |1e9|, |1.5e-3|. A digit is needed on both sides
+of the point.
+
+A \emph{character constant}\index{char@\texttt{char}} is one character in single quotes. Those that have no key, or would be mistaken for the end of the literal, are written with a backslash, as \emph{escape sequences}:\index{escape sequence}
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+|\n| & newline & |\\| & backslash \\
+|\t| & tab & |\'| & single quote \\
+|\r| & carriage return & |\"| & double quote \\
+|\0| & the character with code 0 & |\x1b| & an ASCII character by its code \\
+& & |\u{1f600}| & any character by its code \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A character is any character of Unicode, not only of the Latin alphabet: |'a'|, |'ş'| and |'ж'| are each one |char|.
+
+A \emph{string constant} stands in double quotes and knows the same escapes. It can have any number of characters, so |"x"| is a text with one character in it and |""| one with none. Neither is a |char|.
+
+There are two |bool| constants, |true| and |false|. A number is not a |bool| and a |bool| is not a number. |if n| is an error when |n| is an
+|int|; write |if n != 0| and say what you mean.
+
+Since a global without |mut| never changes, named constants need no mechanism of their own. They can be computed from one
+another:
+
+\begin{program}
+SECONDS_PER_DAY = 24 * 60 * 60;
+DAYS = 365;
+SECONDS_PER_YEAR = SECONDS_PER_DAY * DAYS;
+
+func main() {
+    print(SECONDS_PER_YEAR);
+}
+\end{program}
+\begin{prints}
+31536000
+\end{prints}
+
+When some constants are the possible values of one thing, like the days of a week, an |enum| is better. Chapter 6 has those.
+
+\section{Variables}
+
+The form
+
+\begin{plain}
+name = expression;
+\end{plain}
+
+\noindent has two meanings, and the rule that tells them apart is simple. If a mutable variable of that name is visible, it gets
+the new value. Otherwise a new variable is made.\index{variable!declaration}
+
+\begin{body}
+limit = 100;             // new, never changes
+mut total = 0;           // new, may change
+total = total + limit;   // changes total
+half = total / 2;        // new
+print(total, half);
+\end{body}
+\begin{prints}
+100 50
+\end{prints}
+
+If an \emph{immutable} variable of that name is visible, the assignment is an error. A slip of the pen, like |lenght = 5| for
+|length = 5|, would make a new variable, but then |lenght| is never used and |length| hasn't changed, and that is usually noticed soon.
+
+The type may be given after a colon, and the value is then checked against it:
+
+\begin{plain}
+x: u32 = 5;
+mut names: Vec[String] = Vec.new();
+\end{plain}
+
+\noindent It is needed when the value alone leaves the type open, as with |Vec.new()| and |None|, and useful to pick one of the smaller
+number types. In other cases, leave it out.
+
+Every variable has a value from the start. There is no way to declare one and fill it in later, and so there are no
+variables with leftovers in them.
+
+A variable made in a block, anything between braces, exists until the end of that block. Blocks inside it see it.
+If a function must do something at the end of a block, whatever happens in between, |defer| puts it there; see Section
+\ref{sec:defer}.
+
+\section{Arithmetic Operators}
+
+The arithmetic operators are |+|, |-|, |*|, |/| and |%|, the remainder.\index{arithmetic operators} Dividing integers drops the fraction, and |%| gives what the division left over. The two belong together, as whenever a quantity is expressed in larger units and a rest:
+
+\begin{program}
+// 7384 seconds as 2:03:04
+func clock(seconds: int) -> String {
+    minutes = seconds / 60;
+    return f"{minutes / 60}:{minutes % 60:02}:{seconds % 60:02}";
+}
+
+func main() {
+    print(clock(7384), clock(59));
+}
+\end{program}
+\begin{prints}
+2:03:04 0:00:59
+\end{prints}
+
+For negative numbers division goes towards zero and the remainder has the sign of |x|: |-7 / 2| is |-3| and |-7 % 2| is |-1|.
+
+The remainder operator works on integers only. For |float| there is |math.fmod| in the library.
+
+Both sides of an operator must have the same type. The result has that type too, and must fit in it. If it doesn't, the
+program stops:\index{overflow}
+
+%% exit 101
+\begin{program}
+func main() {
+    mut x: i32 = 1_000_000;
+    x = x * x;
+    print(x);
+}
+\end{program}
+\begin{prints}
+panic at main.nili:3:11: integer overflow
+\end{prints}
+
+In C this multiplication gives some number or other and the program goes on. A great many security holes began that way. The check costs a little, usually one
+instruction that the processor predicts correctly. In the rare place where wrapping around is what you want, as in hash functions and random
+number generators, there are |wrapping_add|, |wrapping_sub| and |wrapping_mul|:\index{wrapping arithmetic}
+
+\begin{program}
+// a common way to boil a text down to a number
+func hash(text: str) -> u32 {
+    mut h: u32 = 2166136261;
+    for b in text.bytes() {
+        h = wrapping_mul(h ^ u32(b), 16777619);
+    }
+    return h;
+}
+
+func main() {
+    print(hash("nili"), hash("nile"));
+}
+\end{program}
+\begin{prints}
+4263524703 35667883
+\end{prints}
+
+Floating point numbers don't overflow in this sense. A |float| too large becomes infinity, |inf|, and an operation with no
+sensible result gives |nan|, \emph{not a number}. Dividing a |float| by zero is therefore not a panic.
+
+The functions |abs(x)|, |min(a, b)| and |max(a, b)| are built in and work on every number type.
+
+\section{Comparisons and Logic}
+
+The comparison operators are\index{comparison}
+
+\begin{plain}
+<   <=   >   >=   ==   !=
+\end{plain}
+
+They give a |bool|. Both sides must be of one type, and it can be a number type, |char| or text. For |bool| there are only |==| and |!=|. Text is compared
+character by character, as in a dictionary in which all capitals come before all small letters.
+
+Structures and arrays can be compared with |==| and |!=| if their parts can. They are equal when all parts are.
+
+The logical operators |&&| and \Verb!||! are evaluated from left to right, and evaluation stops as soon as the result is known. Many
+programs rely on it. This loop from a word counter
+
+\begin{plain}
+while i < len(chars) && chars[i] != ' ' {
+    i += 1;
+}
+\end{plain}
+
+\noindent must not look at |chars[i]| before it has made sure that there is such an item, and the order of the two tests
+guarantees that.
+
+|&&| binds tighter than \Verb!||!, and both bind less tightly than comparisons. A letter or a digit is therefore
+
+\begin{plain}
+c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+\end{plain}
+
+\noindent and needs no parentheses, though there is no harm in adding some.
+
+The unary |!| turns |true| into |false| and back.
+
+\section{Type Conversions}
+
+Types never convert by themselves.\index{conversion} An |int| and a |float| can't be added, nor an |int| and a |u8|:
+
+%% error
+\begin{program}
+func main() {
+    count = 3;
+    price = 1.5;
+    print(count * price);
+}
+\end{program}
+\begin{prints}
+main.nili:4:17: error: mismatched types int and float
+ 4 |     print(count * price);
+   |                 ^
+\end{prints}
+
+To convert a value, use the name of the type like a function:
+
+\begin{body}
+count = 3;
+price = 1.5;
+print(float(count) * price);
+print(int(3.99), int(-3.99));
+print(int('A'), char(66), u8('a'));
+\end{body}
+\begin{prints}
+4.5
+3 -3
+65 B 97
+\end{prints}
+
+Converting a |float| to an integer drops the fraction. To round instead, use |math.round| first.
+
+Converting to a smaller integer type keeps the low bits and throws the rest away:
+
+\begin{body}
+x = 300;
+print(u8(x), i8(x), u8(255) == u8(-1));
+\end{body}
+\begin{prints}
+44 44 true
+\end{prints}
+
+\noindent This is the one place where a number may change its value without a complaint, and it happens where the program
+says so in writing. If a value ought to fit, check it before you convert.
+
+Converting to |char| is checked while the program runs, because not every number is a character.
+
+As an example that uses conversions in both directions, here is a function that turns letters into upper case. It leaves everything
+that is not a small Latin letter alone:
+
+\begin{program}
+func upper(c: char) -> char {
+    if c >= 'a' && c <= 'z' {
+        return char(int(c) - int('a') + int('A'));
+    }
+    return c;
+}
+
+func main() {
+    mut s = String.new();
+    for c in "nili 0.3" {
+        s.push_char(upper(c));
+    }
+    print(s);
+}
+\end{program}
+\begin{prints}
+NILI 0.3
+\end{prints}
+
+Text and numbers convert with functions, since the one direction may fail. |to_string(x)| gives any basic value as a |String|.
+|parse_int(s)| and |parse_float(s)| give an option.\index{parse int@\texttt{parse\_int}}\index{to string@\texttt{to\_string}}
+
+It is a good exercise to write such a function oneself. This one reads a number in any base up to 16:
+
+\begin{program}
+// the value of one digit, -1 for what is not a digit
+func digit(c: char) -> int {
+    match c {
+        '0'..='9' => { return int(c) - int('0'); }
+        'a'..='f' => { return int(c) - int('a') + 10; }
+        'A'..='F' => { return int(c) - int('A') + 10; }
+        _ => { return -1; }
+    }
+}
+
+func parse_base(text: str, base: int) -> Option[int] {
+    if len(text) == 0 {
+        return None;
+    }
+    mut n = 0;
+    for c in text {
+        d = digit(c);
+        if d < 0 || d >= base {
+            return None;
+        }
+        n = n * base + d;
+    }
+    return Some(n);
+}
+
+func main() {
+    print(parse_base("ff", 16).unwrap_or(-1));
+    print(parse_base("1010", 2).unwrap_or(-1));
+    print(parse_base("129", 8).unwrap_or(-1));
+}
+\end{program}
+\begin{prints}
+255
+10
+-1
+\end{prints}
+
+The method |unwrap_or| gives the value in an option, or the given one when there is none.
+
+\begin{exercise}{htoi}
+Extend |parse_base| to accept underscores between digits, as Nili's own constants do, but not at the beginning or the
+end.
+\end{exercise}
+
+\begin{exercise}{parseoverflow}
+What does |parse_base| do with a number that is too large? Should it? Make it return |None| instead. The largest |int| is
+|9223372036854775807|.
+\end{exercise}
+
+\section{Assignment Operators}
+
+Very often a variable gets a new value that is made from its old one. For |total = total + price| one can write
+
+\begin{plain}
+total += price;
+\end{plain}
+
+\noindent and the same goes for all the arithmetic operators, |+= -= *= /= %=|, and for those on bits from the next section, \Verb!&= |= ^= <<= >>=!.\index{assignment operators} It is shorter, but the real gain shows when the place on the left is a long one:
+
+\begin{plain}
+stock[find(name)].count -= 1;
+\end{plain}
+
+\noindent Here |find| is called once, and the reader doesn't have to compare two long expressions to see that they are the same.
+
+There is no |++|. An assignment is a statement and not an expression, so it has no value and can't hide in a condition. The old mistake of
+writing |=| for |==| in an |if| does not compile.
+
+\section{Bitwise Operators}
+
+Six operators work on the bits of integers:\index{bitwise operators}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+|&| & and \\
+\Verb!|! & or \\
+|^| & exclusive or \\
+|<<| & shift left \\
+|>>| & shift right \\
+|~| or |!| & turn every bit around \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Bits are often used as a row of switches. With |&| one looks at some of them: |n & 0x0f| is |n| with all but its last four bits turned off. With \Verb!|! they are turned on, and with |^| turned over. To turn some off, combine |&| and |~|:
+
+\begin{body}
+READ: u8 = 4;
+WRITE: u8 = 2;
+mut rights: u8 = 0;
+rights |= READ | WRITE;
+print(rights & WRITE != 0);
+rights &= ~WRITE;
+print(rights & WRITE != 0, rights);
+\end{body}
+\begin{prints}
+true
+false 4
+\end{prints}
+
+The shifts move the bits of their left side by the number of places on the right. Shifting left by one doubles a number. Shifting right
+fills with zeros for unsigned types, and with copies of the sign bit for signed ones, so that |-8 >> 1| is |-4|. To shift by the
+width of the type or more is a mistake, and the program stops.
+
+In many languages the bitwise operators bind so loosely that |flags & 4 == 0| means |flags & (4 == 0)|, which nobody has ever wanted. In
+Nili they bind tighter than comparisons, and it means what it seems to.
+
+Bits can also serve to pack several small numbers into one. On a screen, a colour is made of red, green and blue, each from 0 to 255. Eight bits each make 24, and all three fit in a |u32|:\index{colour}
+
+\begin{program}
+func rgb(red: u32, green: u32, blue: u32) -> u32 {
+    return red << 16 | green << 8 | blue;
+}
+
+// halfway between two colours
+func blend(a: u32, b: u32) -> u32 {
+    mut mixed: u32 = 0;
+    for part in 0..3 {
+        shift = u32(part * 8);
+        sum = (a >> shift & 0xff) + (b >> shift & 0xff);
+        mixed |= sum / 2 << shift;
+    }
+    return mixed;
+}
+
+func main() {
+    orange = rgb(255, 136, 0);
+    navy = rgb(0, 0, 128);
+    print(f"{orange:06x} {navy:06x} {blend(orange, navy):06x}");
+}
+\end{program}
+\begin{prints}
+ff8800 000080 7f4440
+\end{prints}
+
+To pack, each part is shifted to its place and the three are joined with \Verb!|!. To unpack, the wanted part is shifted down to the right end, and |& 0xff| removes what is still to the left of it.
+
+\begin{exercise}{packdate}
+Pack a date into a |u16|, with 7 bits for the years since 1980, 4 for the month and 5 for the day. Write the functions for both directions. Some file systems store their dates like this. Until which year does it work?
+\end{exercise}
+
+\begin{exercise}{power2}
+A power of two has a single bit set. What does |x & (x - 1)| do to such a number? Use it for a function |is_power_of_two(x)| without a loop. Mind the zero.
+\end{exercise}
+
+\begin{exercise}{brighter}
+Write a function that makes a colour brighter by adding the same amount to each part. No part may exceed 255 and spill into its neighbour.
+\end{exercise}
+
+\section{Conditional Expressions}
+
+Sometimes one of two values is wanted, depending on a condition. An |if| can stand where a value is expected:\index{if@\texttt{if}!as a value}
+
+\begin{plain}
+fee = if age < 18 { 0 } else { 12 };
+\end{plain}
+
+Between the braces stands a single expression without a semicolon. There has to be an |else|, or else there might be no value, and both must have the same type. Only the one that is chosen is evaluated.
+
+It is at its best in the middle of something larger:
+
+\begin{body}
+for n in [-3, 14] {
+    print(f"{abs(n)} degrees {if n < 0 { "below" } else { "above" }} zero");
+}
+\end{body}
+\begin{prints}
+3 degrees below zero
+14 degrees above zero
+\end{prints}
+
+An |else if| lets it choose among more than two. When there are many, a |match| is easier to read.
+
+\section{Precedence and Order of Evaluation}
+
+Table \ref{tab:prec} shows how tightly operators bind, with the tightest first. Operators on one line bind equally and group from left to right, so |a - b - c|
+is |(a - b) - c|.\index{precedence}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{ll}
+\toprule
+|f(x)  a[i]  a.field  x?| & calls, items, fields, passing errors on \\
+|-x  !x  ~x  &x  *x| & unary operators \\
+|*  /  %| & \\
+|+  -| & \\
+|<<  >>| & \\
+|&| & \\
+|^| & \\
+\Verb!|! & \\
+|<  <=  >  >=| & \\
+|==  !=| & \\
+|&&| & \\
+\Verb!||! & \\
+\bottomrule
+\end{tabular}
+\caption{Operators, from the tightest to the loosest}\label{tab:prec}
+\end{table}
+
+The parts of an expression are evaluated from left to right, and the arguments of a call too.\index{order of evaluation} In |f() + g()|, |f| is called first, always. The exceptions are
+|&&| and \Verb!||!, which may leave out their right side, and |if|, which evaluates one side only.
+
+Still, it is bad style to write an expression whose parts depend on each other's side effects, in Nili as anywhere. The compiler refuses the cases that would be dangerous. An expression
+that reads an item of a list in one part, and changes the list in another, does not compile; Chapter 5 tells why.
+
+\begin{exercise}{roman}
+Write a function |roman(n)| that returns a number from 1 to 3999 in Roman numerals. A table of values that includes 900, 400, 90 and so on makes it short.
+\end{exercise}
+
+\begin{exercise}{title}
+Write a function |title(s)| that returns the text |s| with a capital at the beginning of each word.
+\end{exercise}
+

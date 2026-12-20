@@ -1,0 +1,554 @@
+\chapter{Functions, Closures and Modules}
+
+A program of a thousand lines can't be understood all at once, by anybody. What makes it manageable is that it falls into parts, and that each can be understood while knowing little of the others. The parts are functions, and above them modules. This chapter shows how to make them, and how functions can be handed around like other values.
+
+\section{Basics of Functions}
+
+How does one get from a wish to functions? Suppose we want a program that searches its input for a word and shows each line that has it, with the place marked:\index{searching text}
+
+\begin{plain}
+the ferry leaves at nine
+    ^^^^^
+\end{plain}
+
+There are two questions in this which have nothing to do with each other. \emph{Where} in a line is the word? And \emph{how} is a place marked? Each makes a function. What is left for |main| is to read lines and bring the two together.
+
+For the first question, strings have a method |find|. We write our own here, to have something to look at:
+
+%% args ferry
+%% stdin the ferry leaves at nine
+%% stdin be there by half past eight
+%% stdin no ferry on sundays
+\begin{program}
+// shows where its first argument occurs in the input
+
+// where word begins in text, counted in bytes
+func find(text: str, word: str) -> Option[int] {
+    t = text.bytes();
+    w = word.bytes();
+    for start in 0..=len(t) - len(w) {
+        mut same = 0;
+        while same < len(w) && t[start + same] == w[same] {
+            same += 1;
+        }
+        if same == len(w) {
+            return Some(start);
+        }
+    }
+    return None;
+}
+
+// a line of marks, width long, that starts at column from
+func marks(from: int, width: int) -> String {
+    mut line = String.new();
+    for i in 0..from {
+        line.push(" ");
+    }
+    for i in 0..width {
+        line.push("^");
+    }
+    return line;
+}
+
+func main() -> int {
+    if arg_count() != 2 {
+        print("usage: where word");
+        return 2;
+    }
+    word = arg(1);
+    mut code = 1;
+    while let Some(line) = read_line() {
+        if let Some(at) = find(line, word) {
+            print(line);
+            print(marks(at, len(word)));
+            code = 0;
+        }
+    }
+    return code;
+}
+\end{program}
+\begin{prints}
+the ferry leaves at nine
+    ^^^^^
+no ferry on sundays
+   ^^^^^
+\end{prints}
+
+Two things are new. The words typed after a program's name on the command line are its \emph{arguments}.\index{command line arguments} The function |arg_count()| says how many there are, and |arg(i)| gives one
+as a |String|. The program's own name is |arg(0)|, so with one argument the count is 2.
+
+And |main| may return an |int|, the program's \emph{exit code}\index{exit code}. The shell can test it. By convention 0 means success. Here 1 says that nothing was
+found, and 2 that the program was used wrongly. An exit code is between 0 and 255.
+
+What does |find| do when the word is longer than the text? Then the range ends below zero, and a loop over such a range does nothing, so the answer is |None|. With every loop, it is a good habit to ask what happens in the smallest case.
+
+A |return| ends the function and hands back a value of the type after the arrow. A function without an arrow uses |return;| or simply comes to its end.
+
+\begin{exercise}{rindex}
+The program marks only the first place in each line. Write a function |find_all| that returns a |Vec[int]| with all of them, and mark them all.
+\end{exercise}
+
+\begin{exercise}{grepflags}
+Add two options. With |-n|, the number of each line is printed in front of it. With |-v|, the lines without the word are shown, and nothing is marked.
+\end{exercise}
+
+\section{Parameters}
+
+The type of every parameter is written out. Parameters can't be assigned to. A function that wants to count one down makes a mutable copy:
+
+\begin{plain}
+mut n = number;
+\end{plain}
+
+\noindent This one line tells the reader that the original is still there under its own name, which is often useful further down.
+
+A number, |char|, |bool| or |str| given as an argument is copied. What happens to values that own memory, such as |String| and |Vec|, depends on how the parameter is written. The next chapter is
+about that, but here is the short version:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+|text: &String| & looks at the caller's value \\
+|text: &mut String| & may change the caller's value \\
+|text: String| & takes the value away from the caller \\
+|text: str| & looks at text of either type \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{A Variable Number of Arguments}
+
+The last parameter may have three dots before its type. The function then takes any number of further arguments, also none, and sees them as a slice:\index{variadic function}
+
+\begin{program}
+func largest(first: int, rest: ...int) -> int {
+    mut m = first;
+    for x in rest {
+        m = max(m, x);
+    }
+    return m;
+}
+
+func main() {
+    print(largest(3), largest(3, 8, 5));
+}
+\end{program}
+\begin{prints}
+3 8
+\end{prints}
+
+By asking for |first| separately, |largest| makes sure at compile time that there is at least one number. There is no largest of nothing.
+
+\section{Functions Returning Other Things}
+
+Functions can return any type, also one that owns memory. Here is a function that adds up a list of numbers written with commas. An option in the result says whether it worked:
+
+\begin{program}
+// the sum of numbers separated by commas, None when one of them isn't a number
+func sum_list(text: str) -> Option[float] {
+    mut sum = 0.0;
+    for part in text.split(",") {
+        match parse_float(part.trim()) {
+            Some(x) => { sum += x; }
+            None => { return None; }
+        }
+    }
+    return Some(sum);
+}
+
+func main() {
+    for text in ["1, 2.5, 3", "4", "1, two"] {
+        match sum_list(text) {
+            Some(sum) => { print(text, "=", sum); }
+            None => { print(text, "is not a list of numbers"); }
+        }
+    }
+}
+\end{program}
+\begin{prints}
+1, 2.5, 3 = 6.5
+4 = 4.0
+1, two is not a list of numbers
+\end{prints}
+
+The helper |text.split(",")| cuts a text at every comma and returns a |Vec[String]|. It makes the list and gives it away; whoever calls it becomes the owner. Since we don't give it a name, it is freed when the loop is
+over.
+
+To return two or more values, put them in an array if they have the same type, or better in a structure, where they have names.
+
+\section{A Calculator}
+
+We now write a pocket calculator. The notation we are used to, with its parentheses and its rule that multiplication comes before addition, is surprisingly hard to read for a program. Chapter 6 does it. Here we take the way out that early pocket calculators took, and write the operator \emph{after} the two things it applies to:\index{calculator}
+
+\begin{plain}
+7 3 - 2 *
+\end{plain}
+
+This is \emph{reverse Polish notation}, and means the difference of 7 and 3, times 2. It needs neither parentheses nor rules of precedence, because the order of the operators is the order in which they are applied.
+
+All the program needs is a pile of numbers. A number is put on top of the pile. An operator takes the top two off, and puts its result back. After the line above has been read up to the minus sign, the pile holds just 4; then comes 2 on top of it, and then the star turns both into 8. If one number is left at the end, it is the result.
+
+A |Vec| is a perfect stack: |push| and |pop| work at its end. The main decision is where to keep it. It could be a global, seen by all functions; we make it a variable of the function that handles
+one line, and lend it to the function that applies an operator. Then each line starts with an empty stack without anybody having to clear it.
+
+%% stdin 7 3 - 2 *
+%% stdin 2 8 pow 1 -
+%% stdin 3 +
+%% stdin 1 2
+%% stdin 6 x
+\begin{program}
+// a calculator in reverse polish notation, one expression on each line
+
+import std.math;
+
+// takes two numbers off the stack and pushes the result of op.
+// false when that can't be done
+func apply(stack: &mut Vec[float], op: str) -> bool {
+    if len(stack) < 2 {
+        print("too few numbers for", op);
+        return false;
+    }
+    b = stack.pop().unwrap();
+    a = stack.pop().unwrap();
+    match op {
+        "+" => { stack.push(a + b); }
+        "-" => { stack.push(a - b); }
+        "*" => { stack.push(a * b); }
+        "/" => { stack.push(a / b); }
+        "%" => { stack.push(math.fmod(a, b)); }
+        "pow" => { stack.push(math.pow(a, b)); }
+        _ => {
+            print("unknown command", op);
+            return false;
+        }
+    }
+    return true;
+}
+
+func calculate(line: str) {
+    mut stack: Vec[float] = Vec.new();
+    for word in line.words() {
+        if let Some(number) = parse_float(word) {
+            stack.push(number);
+        } else if !apply(&mut stack, word) {
+            return;
+        }
+    }
+    match len(stack) {
+        0 => {}
+        1 => { print(stack[0]); }
+        _ => { print("not finished,", len(stack), "numbers left"); }
+    }
+}
+
+func main() {
+    while let Some(line) = read_line() {
+        calculate(line);
+    }
+}
+\end{program}
+\begin{prints}
+8.0
+255.0
+too few numbers for +
+not finished, 2 numbers left
+too few numbers for x
+\end{prints}
+
+One has to be careful with the order. The number on top was written last, so it is the right side of the operator. A line like
+
+\begin{plain}
+stack.push(stack.pop().unwrap() - stack.pop().unwrap());    // wrong
+\end{plain}
+
+\noindent would subtract the wrong way round. Nili evaluates from left to right, so at least it would always be wrong in the same way.
+
+The method |unwrap| takes the value out of an option and panics if there is none. Here there can't be none, because the length was checked a few lines before. That is the proper use of |unwrap|: where |None| would be a mistake in the program, and not something in the input.
+
+\begin{exercise}{calcmore}
+Let the calculator remember the last result, under the name |ans|. Where should it be kept?
+\end{exercise}
+
+\begin{exercise}{calcmath}
+Add the words |sqrt| and |neg|, which take only one number, and |pi|, which takes none. Change |apply| so that the number of operands is looked up in one place.
+\end{exercise}
+
+\begin{exercise}{calcvars}
+Add a word |sum| that adds up everything in the pile, and |avg| for the average.
+\end{exercise}
+
+\section{Scope}
+
+The \emph{scope} of a name is the part of the program in which it can be used.\index{scope} For a variable made in a function it runs from the line where it is made to the end of the block. For a parameter, it is the function. Functions and types
+can be used in the whole file, also above the place where they are written. A global variable can be used from the place where it is written to the end of the file, which is why globals stand at
+the top.
+
+A variable in an inner block can't hide a variable outside by accident, since |x = 5| assigns to a visible mutable |x|, and is an error for an immutable one. Functions that have nothing to do with each other can use the same names freely.
+
+A global may be |mut|, and then every function can change it:
+
+\begin{program}
+mut calls = 0;
+
+func fib(n: int) -> int {
+    calls += 1;
+    return if n < 2 { n } else { fib(n - 1) + fib(n - 2) };
+}
+
+func main() {
+    f = fib(20);
+    print(f, calls);
+}
+\end{program}
+\begin{prints}
+6765 21891
+\end{prints}
+
+A global is convenient exactly because any function can get at it, and that is also what is wrong with it. When its value is not what it should be, any function may be to blame. A value that is passed along as an argument leaves a trail. Use mutable globals for what really exists once in a program, such as a counter of warnings or the state of a device.
+
+Statements that stand outside all functions are executed before |main|, in their order. That is how globals get values that have to be computed.
+
+\section{Recursion}
+
+A function can call itself. That is called \emph{recursion}, and it is the natural way to solve a problem that contains a smaller one of the same kind.\index{recursion}
+
+In how many ways can an amount be paid with given coins? Look at the largest coin. Either it isn't used at all, and then the amount must be paid with the others. Or it is used at least once, and then what remains after it must be paid, with the same coins. Both are the same question again, about fewer coins or less money:\index{coins}
+
+\begin{program}
+// the number of ways to pay amount with the first n coins
+func ways(coins: []int, n: int, amount: int) -> int {
+    if amount == 0 {
+        return 1;
+    }
+    if amount < 0 || n == 0 {
+        return 0;
+    }
+    return ways(coins, n - 1, amount) + ways(coins, n, amount - coins[n - 1]);
+}
+
+func main() {
+    coins = [1, 5, 10, 25, 50];
+    print(ways(coins, 2, 10), ways(coins, 5, 100));
+}
+\end{program}
+\begin{prints}
+3 292
+\end{prints}
+
+A recursive function needs cases it can answer directly, or it would call itself for ever. Here there are two. Nothing is left to pay: that is one way, paying nothing. Too much has been paid, or there are no coins left: that is no way at all. And every call must come closer to one of them, as these do, with one coin less or less money.
+
+Each call has variables of its own. While the inner calls run, the outer ones wait, and their |n| and |amount| are still there when they go on.
+
+The text of the function is hardly more than the reasoning that led to it, and this is the reason to use recursion. It isn't faster. This one even answers some questions many times over, and a |Map| that remembers the answers would speed it up greatly. Each waiting call also takes some memory, and a recursion that goes millions deep ends the program.
+
+A function that gets a reference passes it on under its name alone. If |v| is a |&mut Vec[int]|, the inner call is |sort(v)| and not |sort(&mut v)|. The list stays lent until the outermost call returns.\index{reference!passing on}
+
+\begin{exercise}{memo}
+Give |ways| a |&mut Map[int, int]| in which it stores its answers, with the key |amount * 100 + n|. Count the calls for an amount of 500, with and without it.
+\end{exercise}
+
+\begin{exercise}{palindrome}
+A palindrome reads the same in both directions. Write a recursive function that recognizes one: its first and last letters are the same, and what is between them is a palindrome.
+\end{exercise}
+
+\begin{exercise}{arrange}
+Print all the ways to arrange the letters of a word. There are 6 for |abc|: each letter comes first once, followed by all the ways to arrange the others.
+\end{exercise}
+
+\section{Functions as Values}
+
+A function's name, used without parentheses, is a value that can be given to other functions and kept in variables.\index{function!as a value} Its type is written |func(int) -> int| for a function that takes an |int| and returns one:
+
+\begin{program}
+func twice(x: int) -> int { return 2 * x; }
+func square(x: int) -> int { return x * x; }
+
+func table(name: str, f: func(int) -> int) {
+    print(f"{name:8} {f(1):4} {f(2):4} {f(3):4}");
+}
+
+func main() {
+    table("twice", twice);
+    table("square", square);
+    table("cube", func(x: int) -> int { return x * x * x; });
+}
+\end{program}
+\begin{prints}
+twice       2    4    6
+square      1    4    9
+cube        1    8   27
+\end{prints}
+
+The last call passes a function without a name, written where it is needed. These are handy when the function is short and used once.
+
+Such values make it possible to replace a long |match| with a table. Here is the core of a calculator in which adding an operator means adding a line:
+
+\begin{program}
+struct Command { name: str, run: func(float, float) -> float }
+
+COMMANDS = [
+    Command { name: "+", run: func(a: float, b: float) -> float { return a + b; } },
+    Command { name: "-", run: func(a: float, b: float) -> float { return a - b; } },
+    Command { name: "*", run: func(a: float, b: float) -> float { return a * b; } },
+    Command { name: "max", run: func(a: float, b: float) -> float { return max(a, b); } },
+];
+
+func run(name: str, a: float, b: float) -> Option[float] {
+    for c in COMMANDS {
+        if c.name == name {
+            return Some(c.run(a, b));
+        }
+    }
+    return None;
+}
+
+func main() {
+    print(run("*", 6.0, 7.0).unwrap_or(0.0), run("max", 1.0, 2.0).unwrap_or(0.0), run("?", 1.0, 2.0).is_none());
+}
+\end{program}
+\begin{prints}
+42.0 2.0 true
+\end{prints}
+
+\section{Closures}
+
+A function written in place can use the variables around it. It is then called a \emph{closure}:\index{closure}
+
+\begin{program}
+func each_line(text: str, action: &func(&String)) {
+    for line in text.split("\n") {
+        action(line);
+    }
+}
+
+func main() {
+    mut count = 0;
+    mut longest = 0;
+    each_line("one\nthree\nfifteen\ntwo", func(line: &String) {
+        count += 1;
+        longest = max(longest, len(line));
+    });
+    print(count, longest);
+}
+\end{program}
+\begin{prints}
+4 7
+\end{prints}
+
+|each_line| knows how to go through the lines of a text, and knows nothing of counting. The closure knows how to count and nothing of lines. They are put together in one line of |main|.
+
+A closure does not copy the variables it uses. It works on the originals, so |count| and |longest| have their new values after the call. (The closure takes a |&String| and not a |str|, because a |String| is only lent by itself to a function the compiler can look into, and |action| may be any function.) That makes it a kind of reference, and it has the same limits: a closure can only be passed to a function, for a parameter of type |&func(...)|, and can't be kept.
+A parameter of that type also accepts a plain function, so a library should ask for |&func| unless it has to store what it gets.
+
+Here is the function at the heart of the last section's table again, improved by a closure. It prints a table for any function and any range:
+
+\begin{program}
+import std.math;
+
+func table(low: int, high: int, f: &func(int) -> float) {
+    for x in low..=high {
+        print(f"{x:4} {f(x):10.4}");
+    }
+}
+
+func main() {
+    rate = 1.05;
+    table(1, 3, func(years: int) -> float { return math.pow(rate, float(years)); });
+}
+\end{program}
+\begin{prints}
+   1     1.0500
+   2     1.1025
+   3     1.1576
+\end{prints}
+
+\begin{exercise}{integrate}
+Write a function |integrate(f, a, b, n)| that approximates the area under |f| between |a| and |b| with |n| trapezoids. Try it on |math.sin| from 0 to $\pi$.
+\end{exercise}
+
+\begin{exercise}{root}
+Write a function that finds a zero of a function between |a| and |b| by cutting the interval in half again and again. What must be true of the function at |a| and |b|?
+\end{exercise}
+
+\section{Programs in Several Files}
+
+A larger program is divided into several files. Each file but the main one is a \emph{module}.\index{module} Suppose the stack and the operations of the calculator are to live apart from the part that reads input. We create a file |stack.nili|:
+
+%% file stack.nili
+\begin{module}
+// a stack of numbers
+
+pub struct Stack { items: Vec[float] }
+
+pub func new() -> Stack {
+    return Stack { items: Vec.new() };
+}
+
+impl Stack {
+    func push(mut self, x: float) {
+        self.items.push(x);
+    }
+
+    func pop(mut self) -> Option[float] {
+        return self.items.pop();
+    }
+
+    func depth(&self) -> int {
+        return len(self.items);
+    }
+}
+
+func secret() {}
+\end{module}
+
+\noindent and use it from the main file:
+
+\begin{program}
+import stack;
+
+func main() {
+    mut s = stack.new();
+    s.push(1.5);
+    s.push(2.5);
+    print(s.pop().unwrap() + s.pop().unwrap(), s.depth());
+}
+\end{program}
+\begin{prints}
+4.0 0
+\end{prints}
+
+The line |import stack;| finds |stack.nili| in the directory of the main file. The things in it are then known as |stack.new|, |stack.Stack| and so on, with the module's name in front, so two modules may use the same names
+without getting into each other's way.\index{import@\texttt{import}} A file in a subdirectory is imported with dots, |import shapes.circle;| for |shapes/circle.nili|, and its short name is the last part, |circle|.
+
+Only what is marked |pub| can be used from outside.\index{pub@\texttt{pub}} Everything else is private to the module:
+
+%% file stack.nili
+\begin{module}
+pub func new() -> int { return 0; }
+func secret() {}
+\end{module}
+%% error
+\begin{program}
+import stack;
+
+func main() {
+    stack.secret();
+}
+\end{program}
+\begin{prints}
+main.nili:4:11: error: 'secret' is not pub in stack
+ 4 |     stack.secret();
+   |           ^
+\end{prints}
+
+That is the point of modules, more than the size of files. What is not |pub| can be changed at will, because nobody else can depend on it. Make public what others need and no more.
+
+A module only declares things: functions, types, globals, and its own imports. It can't have statements that run, except to give globals their values. Importing a file never does anything by itself.
+
+There is no list of files to maintain. |nili build| is given the main file, and finds the others through the imports.
+
+The modules of the standard library are imported as |std.vec|, |std.math| and so on. They come with the compiler.
+
+\begin{exercise}{calcmodules}
+Divide the calculator into three files: one that cuts a line into numbers and operators, one that calculates, and the main file. Which functions have to be public?
+\end{exercise}

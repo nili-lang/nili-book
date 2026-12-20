@@ -1,0 +1,802 @@
+\chapter{Structures, Enums and Traits}
+
+A structure collects several values under one name. An enum is one of several things, and knows which. A trait is a promise that a type can do something. Between them they let a program speak the language of its problem, be it points and
+rectangles, employees, or the moves of a game, and not only that of numbers and lists.
+
+\section{Basics of Structures}
+
+A time of day is an hour and a minute. One could keep the two in separate variables, but then every function that deals with a time would need two parameters, and sooner or later somebody would pass the hour of one with the minute of another. Make it one thing:\index{struct@\texttt{struct}}
+
+\begin{plain}
+struct Time { hour: int, minute: int }
+\end{plain}
+
+|Time| is now a type like any other, and |hour| and |minute| are its \emph{fields}. A value is made by naming the type and giving every field, in any order:
+
+\begin{body}
+struct Time { hour: int, minute: int }
+
+noon = Time { hour: 12, minute: 0 };
+mut t = Time { hour: 11, minute: 45 };
+t.minute += 10;
+print(t.hour, t.minute, t == noon);
+\end{body}
+\begin{prints}
+11 55 false
+\end{prints}
+
+A field is reached with a dot. It can be changed if the variable is |mut|. There is no such thing as a field that was forgotten, for leaving one out is an error:
+
+%% error
+\begin{program}
+struct Time { hour: int, minute: int }
+
+func main() {
+    t = Time { hour: 9 };
+    print(t.hour);
+}
+\end{program}
+\begin{prints}
+main.nili:4:9: error: missing field 'minute' in Time
+ 4 |     t = Time { hour: 9 };
+   |         ^
+\end{prints}
+
+The type of a field can be another structure. A meeting has a title, a start and an end:
+
+\begin{plain}
+struct Meeting { title: String, start: Time, end: Time }
+\end{plain}
+
+\noindent If |m| is a |Meeting|, then |m.start.hour| is the hour it starts.
+
+A |Time| contains only numbers, so it is a plain value and is copied when it is assigned or passed. A |Meeting| contains a |String|. It owns memory therefore, and the rules of the last chapter apply to the whole of it.
+
+\section{Methods}
+
+Functions that belong to a type are written in an |impl| block:\index{impl@\texttt{impl}}\index{method}
+
+\begin{program}
+struct Time { hour: int, minute: int }
+struct Meeting { title: String, start: Time, end: Time }
+
+impl Time {
+    // the time this many minutes after midnight, on whatever day that is
+    func new(minutes: int) -> Time {
+        rest = (minutes % 1440 + 1440) % 1440;
+        return Time { hour: rest / 60, minute: rest % 60 };
+    }
+
+    func minutes(&self) -> int {
+        return self.hour * 60 + self.minute;
+    }
+
+    func text(&self) -> String {
+        return f"{self.hour}:{self.minute:02}";
+    }
+}
+
+impl Meeting {
+    func overlaps(&self, other: &Meeting) -> bool {
+        return self.start.minutes() < other.end.minutes() &&
+               other.start.minutes() < self.end.minutes();
+    }
+
+    func delay(mut self, by: int) {
+        self.start = Time.new(self.start.minutes() + by);
+        self.end = Time.new(self.end.minutes() + by);
+    }
+}
+
+func main() {
+    mut review = Meeting {
+        title: String.from("review"),
+        start: Time.new(540),
+        end: Time.new(600),
+    };
+    lunch = Meeting {
+        title: String.from("lunch"),
+        start: Time.new(600),
+        end: Time.new(645),
+    };
+    print(review.overlaps(&lunch));
+    review.delay(25);
+    print(review.start.text(), review.end.text(), review.overlaps(&lunch));
+}
+\end{program}
+\begin{prints}
+false
+9:25 10:25 true
+\end{prints}
+
+The first parameter tells what a method does with the value it is called on:\index{self@\texttt{self}}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+|&self| & looks at it \\
+|mut self| & changes it in place, so the variable must be |mut| \\
+|self| & takes it \\
+none & isn't called on a value, but on the type: |Time.new(...)| \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+These are the same three ways as for other parameters, and the same rules hold. The name |new| is not special. It is what people call the function that makes a value.
+
+|Time.new| accepts any number of minutes, also a negative one or more than a day has, and always gives a proper time. The other functions get their times from it and can rely on that. It is good to have one place where a promise about a structure is made, so that there is one place to look when it is broken.
+
+Two meetings overlap if each starts before the other ends. This short test covers every case, also that one lies within the other. And since it uses |<| and not |<=|, a meeting may begin at the minute the last one ends.
+
+\begin{exercise}{intersect}
+Add a method |common(&self, other: &Meeting) -> int|, the number of minutes that two meetings have in common.
+\end{exercise}
+
+\section{Arrays of Structures}
+
+A structure often stands for one row of a table. As an example we take a program that converts lengths. If it had a function for each pair of units, ten units would need ninety functions. It is much better to know for each unit how long it is in metres, and to go through metres always:\index{units, converting}
+
+%% stdin 26.2 mile km
+%% stdin 6 foot cm
+%% stdin 3 cubit m
+\begin{program}
+// converts lengths, like: 3 mile km
+
+struct Unit { name: str, metres: float }
+
+UNITS = [
+    Unit { name: "cm", metres: 0.01 },
+    Unit { name: "inch", metres: 0.0254 },
+    Unit { name: "foot", metres: 0.3048 },
+    Unit { name: "m", metres: 1.0 },
+    Unit { name: "km", metres: 1000.0 },
+    Unit { name: "mile", metres: 1609.344 },
+];
+
+func metres(name: &String) -> Option[float] {
+    for u in UNITS {
+        if u.name == *name {
+            return Some(u.metres);
+        }
+    }
+    return None;
+}
+
+func convert(line: &String) -> Option[float] {
+    words = line.words();
+    if len(words) != 3 {
+        return None;
+    }
+    return Some(parse_float(words[0])? * metres(&words[1])? / metres(&words[2])?);
+}
+
+func main() {
+    while let Some(line) = read_line() {
+        match convert(&line) {
+            Some(x) => { print(f"{line} = {x:.2}"); }
+            None => { print(f"{line}: can't do that"); }
+        }
+    }
+}
+\end{program}
+\begin{prints}
+26.2 mile km = 42.16
+6 foot cm = 182.88
+3 cubit m: can't do that
+\end{prints}
+
+To add a unit, add a line to the table. Nothing else has to change, for the compiler counts the items, and the loop goes through all there are. Programs that keep what they know in tables, and not in chains of |if|, are easier to extend and easier to check.
+
+The question marks in |convert| mean that the function returns |None| as soon as one of its three steps does. Chapter 7 has more about them.
+
+\begin{exercise}{unitkinds}
+Add weights. Now |3 mile kg| must be refused. What does the table need?
+\end{exercise}
+
+\begin{exercise}{unittemp}
+Temperatures don't fit the table, because 0 degrees Fahrenheit isn't 0 degrees Celsius. Give |Unit| another field so that they do.
+\end{exercise}
+
+\section{Enums}
+
+A value that is one of several things is an \emph{enum}. In the simplest case the possibilities are just names:\index{enum@\texttt{enum}}
+
+\begin{program}
+enum Direction { North, East, South, West }
+
+impl Direction {
+    func right(&self) -> Direction {
+        match self {
+            Direction.North => { return Direction.East; }
+            Direction.East => { return Direction.South; }
+            Direction.South => { return Direction.West; }
+            Direction.West => { return Direction.North; }
+        }
+    }
+}
+
+func main() {
+    mut d = Direction.South;
+    d = d.right().right();
+    print(d == Direction.North);
+}
+\end{program}
+\begin{prints}
+true
+\end{prints}
+
+A |match| on an enum must deal with every variant. Suppose we forgot one:
+
+%% error
+\begin{program}
+enum Direction { North, East, South, West }
+
+func is_vertical(d: Direction) -> bool {
+    match d {
+        Direction.North => { return true; }
+        Direction.South => { return true; }
+        Direction.East => { return false; }
+    }
+}
+
+func main() {
+    print(is_vertical(Direction.West));
+}
+\end{program}
+\begin{prints}
+main.nili:4:5: error: match is missing variant 'West'
+ 4 |     match d {
+   |     ^
+   = help: add an arm for West, or a _ arm for the rest
+\end{prints}
+
+This pays off when a program grows. Add a variant, and the compiler lists every place that has to be thought about again. For that reason, use |_| with enums sparingly; it silences exactly this help.
+
+Variants without data can have numbers, as they often stand for codes that come from elsewhere:\index{enum@\texttt{enum}!numbers}
+
+\begin{body}
+enum Status { Ok = 200, NotFound = 404, Gone = 410 }
+
+s = Status(404);
+print(s == Status.NotFound, int(Status.Gone));
+\end{body}
+\begin{prints}
+true 410
+\end{prints}
+
+\noindent Turning a number into an enum is checked when the program runs, and a number that has no variant causes a panic.
+
+\subsection{Variants with Data}
+
+The variants can also carry values, each its own kind:
+
+\begin{program}
+import std.math;
+
+enum Shape {
+    Circle(float),          // the radius
+    Rect(float, float),     // width and height
+    Empty,
+}
+
+func area(s: Shape) -> float {
+    match s {
+        Shape.Circle(r) => { return math.PI * r * r; }
+        Shape.Rect(w, h) => { return w * h; }
+        Shape.Empty => { return 0.0; }
+    }
+}
+
+func main() {
+    for s in [Shape.Circle(1.0), Shape.Rect(2.0, 3.5), Shape.Empty] {
+        print(f"{area(s):.3}");
+    }
+}
+\end{program}
+\begin{prints}
+3.142
+7.000
+0.000
+\end{prints}
+
+A |Shape| is a circle with a radius \emph{or} a rectangle with two sides \emph{or} nothing. In memory it has a number that says which, and room for the largest variant. The pattern |Shape.Circle(r)| does two things: it tests for the variant, and it gives the value inside the name |r|. There is no way to ask for
+the radius of a rectangle.
+
+C has unions for this, and leaves it to the programmer to remember which member is valid. An enum is a union that remembers by itself.
+
+By now it will be clear that |Option| and |Result| are nothing magical. They are ordinary enums, except that |Some|, |None|, |Ok| and |Err| can be written without the type in front.
+
+\section{A Calculator with Parentheses}
+
+The calculator of Chapter 4 spared itself much work by having its users write in Polish. Let us make one that understands |2 * (3 + 4)|. The difficulty is that an expression has parts which are themselves expressions, of any depth. That is a recursive structure, and an enum with boxes describes it perfectly:\index{calculator!with parentheses}
+
+\begin{plain}
+enum Expr {
+    Number(float),
+    Negate(Box[Expr]),
+    Binary(char, Box[Expr], Box[Expr]),
+}
+\end{plain}
+
+An expression is a number, or something negated, or two expressions with an operator between them. |2 * (3 + 4)| becomes a tree with the multiplication on top. Its left branch is the number 2, and its right branch is the addition with two numbers below.
+
+The tree itself shows how to calculate. To evaluate a number, return it. To evaluate a |Binary|, evaluate both sides and combine them.
+
+The other half, making the tree from the text, follows a \emph{grammar}, a precise description of what an expression looks like:
+
+\begin{plain}
+sum:      product, then any number of  + product  or  - product
+product:  factor, then any number of  * factor  or  / factor
+factor:   a number,  or  - factor,  or  ( sum )
+\end{plain}
+
+That products are made of factors and sums of products is what makes |2 + 3 * 4| come out right. The grammar is recursive, since a sum can occur inside parentheses in a factor. Each line of it becomes one method. This technique is called \emph{recursive descent}.\index{recursive descent}
+
+%% stdin 2 * (3 + 4)
+%% stdin 2 + 3 * 4 - 1
+%% stdin -(1 - 4) / 2
+%% stdin 2 * (3
+%% stdin 2 $ 3
+\begin{program}
+// a calculator with the usual notation, one expression on each line
+
+enum Expr {
+    Number(float),
+    Negate(Box[Expr]),
+    Binary(char, Box[Expr], Box[Expr]),
+}
+
+impl Expr {
+    func value(&self) -> float {
+        match self {
+            Expr.Number(n) => { return n; }
+            Expr.Negate(e) => { return -e.value(); }
+            Expr.Binary(op, left, right) => {
+                a = left.value();
+                b = right.value();
+                match op {
+                    '+' => { return a + b; }
+                    '-' => { return a - b; }
+                    '*' => { return a * b; }
+                    _ => { return a / b; }
+                }
+            }
+        }
+    }
+}
+
+// reads the characters of one line, at is the next one
+struct Parser { chars: Vec[char], at: int }
+
+impl Parser {
+    // the next character that is not a space, '\0' at the end
+    func peek(mut self) -> char {
+        while self.at < len(self.chars) && self.chars[self.at] == ' ' {
+            self.at += 1;
+        }
+        return if self.at < len(self.chars) { self.chars[self.at] } else { '\0' };
+    }
+
+    func sum(mut self) -> Result[Expr, String] {
+        mut left = self.product()?;
+        while self.peek() == '+' || self.peek() == '-' {
+            op = self.peek();
+            self.at += 1;
+            right = self.product()?;
+            left = Expr.Binary(op, box(left), box(right));
+        }
+        return Ok(left);
+    }
+
+    func product(mut self) -> Result[Expr, String] {
+        mut left = self.factor()?;
+        while self.peek() == '*' || self.peek() == '/' {
+            op = self.peek();
+            self.at += 1;
+            right = self.factor()?;
+            left = Expr.Binary(op, box(left), box(right));
+        }
+        return Ok(left);
+    }
+
+    func factor(mut self) -> Result[Expr, String] {
+        c = self.peek();
+        if c == '-' {
+            self.at += 1;
+            return Ok(Expr.Negate(box(self.factor()?)));
+        }
+        if c == '(' {
+            self.at += 1;
+            inside = self.sum()?;
+            if self.peek() != ')' {
+                return Err(String.from("missing )"));
+            }
+            self.at += 1;
+            return Ok(inside);
+        }
+        return self.number();
+    }
+
+    func number(mut self) -> Result[Expr, String] {
+        mut digits = String.new();
+        while self.at < len(self.chars) && is_part_of_number(self.chars[self.at]) {
+            digits.push_char(self.chars[self.at]);
+            self.at += 1;
+        }
+        match parse_float(digits) {
+            Some(n) => { return Ok(Expr.Number(n)); }
+            None => { return Err(f"a number should be at position {self.at + 1}"); }
+        }
+    }
+}
+
+func is_part_of_number(c: char) -> bool {
+    return c >= '0' && c <= '9' || c == '.';
+}
+
+func parse(line: str) -> Result[Expr, String] {
+    mut p = Parser { chars: line.chars(), at: 0 };
+    e = p.sum()?;
+    if p.peek() != '\0' {
+        return Err(f"can't understand '{p.peek()}'");
+    }
+    return Ok(e);
+}
+
+func main() {
+    while let Some(line) = read_line() {
+        match parse(line) {
+            Ok(e) => { print(e.value()); }
+            Err(message) => { print("error:", message); }
+        }
+    }
+}
+\end{program}
+\begin{prints}
+14.0
+13.0
+1.5
+error: missing )
+error: can't understand '$'
+\end{prints}
+
+A mark that we haven't explained yet is the |?| after many calls. It means: if this failed, return the failure at once, and otherwise go on with the value. Chapter 7 is about it. Without it this program would be a third longer.
+
+Trace the program with |2 * (3 + 4)|. |sum| asks |product| for its first part, which asks |factor| and gets 2. Then |product| sees the star and asks |factor| again. That one finds a parenthesis and calls |sum| for the inside, and here the recursion closes. Every box is made from expressions that already exist, so the tree grows from its leaves upwards, and each piece has an owner
+at all times.
+
+Why make a tree at all, when the methods could calculate right away? For a calculator that would do. But with a tree, the expression can be evaluated many times, simplified, differentiated or turned into machine code. Compilers, Nili's included, are programs of this shape.
+
+\begin{exercise}{exprpower}
+Add |^| for powers. It binds tighter than |*|, and |2 ^ 3 ^ 2| means |2 ^ (3 ^ 2)|. Which line of the grammar does it need?
+\end{exercise}
+
+\begin{exercise}{exprvars}
+Add a variant |Variable(char)| and give |value| a parameter for the value of |x|. Then print a table of values for an expression typed in by the user.
+\end{exercise}
+
+\begin{exercise}{exprprint}
+Write a method |to_text(&self) -> String| that turns a tree back into text, first with parentheses everywhere, then only where they are needed.
+\end{exercise}
+
+\begin{exercise}{diff}
+Write a function that differentiates an expression. The result will look clumsy, like |1 * x + x * 1|. Simplify the obvious cases.
+\end{exercise}
+
+\section{Trees with Positions}
+
+The expression trees above are built once, and then only looked at. Now take a collection that changes all the time, and has to be in order at every moment: a telephone directory, to which entries are added in any order, and which should answer questions like ``everybody from K to M''.
+
+A sorted |Vec| would do for the answer, but each new entry would push half the others aside. A \emph{binary tree} avoids that.\index{binary tree} Each entry is a node, and has two branches. In its left branch are only names that come before its own, and in its right branch only names that come after. Looking for a name means comparing with one node, and going left or right, and at each step
+about half of what is left is out of the question.
+
+This tree changes constantly, and Section \ref{sec:without} has a recipe for such things: put all nodes into one |Vec| and let them refer to each other by position.
+
+\begin{program}
+// a telephone directory in alphabetical order
+
+struct Node {
+    name: String,
+    number: int,
+    left: Option[int],
+    right: Option[int],
+}
+
+struct Directory { nodes: Vec[Node] }
+
+impl Directory {
+    // enters name below the node at, or changes its number.
+    // returns the node that is now in this place
+    func enter(mut self, at: Option[int], name: str,
+               number: int) -> Option[int] {
+        match at {
+            None => {
+                self.nodes.push(Node {
+                    name: String.from(name), number: number, left: None, right: None,
+                });
+                return Some(len(self.nodes) - 1);
+            }
+            Some(n) => {
+                if self.nodes[n].name > name {
+                    left = self.enter(self.nodes[n].left, name, number);
+                    self.nodes[n].left = left;
+                } else if self.nodes[n].name < name {
+                    right = self.enter(self.nodes[n].right, name, number);
+                    self.nodes[n].right = right;
+                } else {
+                    self.nodes[n].number = number;
+                }
+                return at;
+            }
+        }
+    }
+
+    // prints the entries from first up to last, the first node is the top
+    func show(&self, at: Option[int], first: str, last: str) {
+        if let Some(n) = at {
+            if self.nodes[n].name > first {
+                self.show(self.nodes[n].left, first, last);
+            }
+            if self.nodes[n].name >= first && self.nodes[n].name <= last {
+                print(f"{self.nodes[n].name:8} {self.nodes[n].number}");
+            }
+            if self.nodes[n].name < last {
+                self.show(self.nodes[n].right, first, last);
+            }
+        }
+    }
+}
+
+func main() {
+    mut d = Directory { nodes: Vec.new() };
+    mut top: Option[int] = None;
+    for name in ["Maren", "Deniz", "Okan", "Kaya", "Lale", "Vera", "Aylin"] {
+        top = d.enter(top, name, 5500 + len(d.nodes));
+    }
+    top = d.enter(top, "Lale", 7000);
+    d.show(top, "K", "N");
+}
+\end{program}
+\begin{prints}
+Kaya     5503
+Lale     7000
+Maren    5500
+\end{prints}
+
+|enter| goes down the tree until it meets the name or an empty place. In an empty place it makes a node and returns its position, and the call above stores that in |left| or |right|. In all other cases it returns the position it was given, and storing it again changes nothing.
+
+|show| prints what comes before a node, then the node, then what comes after, and so the names appear in order although nothing was ever sorted. The tests before the inner calls keep it out of branches that can't contain anything between |first| and |last|.
+
+Note that |left = self.enter(...)| is a statement of its own. While |enter| runs, |nodes| may grow and move to other memory. Finding the place for the result after that is certain to be right.
+
+The shape of the tree depends on the order in which the names come. If they arrive in alphabetical order, no node has a left branch, and the tree is nothing but a long list. Trees that rebalance themselves avoid this, at the price of more code.
+
+\begin{exercise}{depth}
+Write a method that gives the depth of the tree. Fill it with 10\,000 random numbers as names, then with the same in order. Compare.
+\end{exercise}
+
+\begin{exercise}{treeloop}
+|enter| calls itself only to go one step down. Rewrite it with a loop.
+\end{exercise}
+
+\section{Generics}
+
+The stack of Chapter 4 held |float|s. A stack of text would have the same code with another type in three places. To avoid writing it twice, make the type a parameter:\index{generics}
+
+\begin{program}
+struct Stack[T] { items: Vec[T] }
+
+impl Stack[T] {
+    func new() -> Stack[T] { return Stack { items: Vec.new() }; }
+    func push(mut self, x: T) { self.items.push(x); }
+    func pop(mut self) -> Option[T] { return self.items.pop(); }
+    func is_empty(&self) -> bool { return len(self.items) == 0; }
+}
+
+func main() {
+    mut numbers: Stack[int] = Stack.new();
+    numbers.push(7);
+    mut words: Stack[String] = Stack.new();
+    words.push(String.from("seven"));
+    print(numbers.pop().unwrap(), words.pop().unwrap(), words.is_empty());
+}
+\end{program}
+\begin{prints}
+7 seven true
+\end{prints}
+
+Type parameters go in brackets. |Stack[int]| and |Stack[String]| are two different types, and the compiler makes separate code for each, as fast as if it had been written by hand.
+
+Functions can be generic as well, and then the types are normally found from the arguments:
+
+\begin{program}
+struct Pair[A, B] { first: A, second: B }
+
+func flip[A, B](p: Pair[A, B]) -> Pair[B, A] {
+    return Pair { first: p.second, second: p.first };
+}
+
+func main() {
+    p = flip(Pair { first: 1, second: "one" });
+    print(p.first, p.second);
+}
+\end{program}
+\begin{prints}
+one 1
+\end{prints}
+
+What may such a function do with a |T|? It can move it, lend it, and store it, for that works with every type. It can't add two of them or compare them, since not every type can be added or compared. For this one has to ask, and that is where traits come in.
+
+\section{Traits}
+
+A \emph{trait} is a list of methods that a type can promise to have:\index{trait@\texttt{trait}}
+
+\begin{program}
+trait Shape {
+    func area(&self) -> float;
+    func name(&self) -> str;
+}
+
+struct Square { side: float }
+struct Triangle { base: float, height: float }
+
+impl Shape for Square {
+    func area(&self) -> float { return self.side * self.side; }
+    func name(&self) -> str { return "square"; }
+}
+
+impl Shape for Triangle {
+    func area(&self) -> float { return self.base * self.height / 2.0; }
+    func name(&self) -> str { return "triangle"; }
+}
+
+func describe[T: Shape](s: &T) {
+    print(f"a {s.name()} of {s.area():.1}");
+}
+
+func main() {
+    describe(&Square { side: 3.0 });
+    describe(&Triangle { base: 3.0, height: 1.0 });
+}
+\end{program}
+\begin{prints}
+a square of 9.0
+a triangle of 1.5
+\end{prints}
+
+|[T: Shape]| reads ``for any type |T| that is a |Shape|''. Inside |describe|, the methods of |Shape| can be used on |s|, and nothing else can. For more than one requirement, write |[T: Shape + Show]|. If you call such a function with a type that doesn't fit, the message names the trait that is missing:
+
+%% error
+\begin{program}
+func largest[T: Ord](items: &Vec[T]) -> int {
+    mut at = 0;
+    for i in 1..len(items) {
+        if items[i] > items[at] {
+            at = i;
+        }
+    }
+    return at;
+}
+
+struct Point { x: int, y: int }
+
+func main() {
+    print(largest(&Vec.from([3, 9, 2])));
+    print(largest(&Vec.from([Point { x: 1, y: 2 }])));
+}
+\end{program}
+\begin{prints}
+main.nili:15:18: error: Point does not implement Ord, which T needs here
+ 15 |     print(largest(&Vec.from([Point { x: 1, y: 2 }])));
+    |                  ^
+    = help: add impl Ord for Point { ... }
+\end{prints}
+
+Numbers, characters and text are |Ord|. A point isn't, for who is to say which of two points is the smaller?
+
+A trait is not a type. A |Vec| can't hold a mixture of ``anything that is a |Shape|''. If the kinds are known, an enum does that, and it is often the better design anyway.
+
+\section{The Traits of the Language}
+
+Four traits are known to the compiler, and tie your types to its operators and statements.
+
+|Show| is for printing, |Ord| for |<| and its relatives, |Eq| for |==|:\index{Show@\texttt{Show}}\index{Ord@\texttt{Ord}}\index{Eq@\texttt{Eq}}
+
+\begin{program}
+import std.vec;
+
+struct Date { year: int, month: int, day: int }
+
+impl Show for Date {
+    func show(&self) -> String {
+        return f"{self.year}-{self.month:02}-{self.day:02}";
+    }
+}
+
+impl Ord for Date {
+    // below zero when self comes first, above zero when other does
+    func cmp(&self, other: &Date) -> int {
+        if self.year != other.year { return self.year - other.year; }
+        if self.month != other.month { return self.month - other.month; }
+        return self.day - other.day;
+    }
+}
+
+func main() {
+    mut dates = Vec.from([
+        Date { year: 1978, month: 2, day: 22 },
+        Date { year: 1969, month: 7, day: 20 },
+        Date { year: 1978, month: 1, day: 5 },
+    ]);
+    vec.sort(&mut dates);
+    for d in dates {
+        print(d);
+    }
+    print(dates[0] < dates[1], f"[{dates[0]:>12}]");
+}
+\end{program}
+\begin{prints}
+1969-07-20
+1978-01-05
+1978-02-22
+true [  1969-07-20]
+\end{prints}
+
+Without an |Eq|, |==| compares all fields, which is usually right. Write one when two values can be the same without being alike, such as texts that differ only in capitals.
+
+The fourth trait, |Iter|, makes a type usable in a |for| loop.\index{Iter@\texttt{Iter}} It has one method, |next|, that gives the next thing, or |None| at the end:
+
+\begin{program}
+// n, n/2 or 3n+1, and so on until 1
+struct Collatz { n: int, done: bool }
+
+impl Iter for Collatz {
+    func next(mut self) -> Option[int] {
+        if self.done {
+            return None;
+        }
+        now = self.n;
+        self.done = now == 1;
+        self.n = if now % 2 == 0 { now / 2 } else { 3 * now + 1 };
+        return Some(now);
+    }
+}
+
+func collatz(n: int) -> Collatz {
+    return Collatz { n: n, done: false };
+}
+
+func main() {
+    mut line = String.new();
+    for n in collatz(6) {
+        line.push(f"{n} ");
+    }
+    print(line.trim());
+}
+\end{program}
+\begin{prints}
+6 3 10 5 16 8 4 2 1
+\end{prints}
+
+Nobody knows whether this sequence ends for every starting number, though it has for all that have been tried.
+
+The |for| loop takes the |Collatz| and calls its |next| again and again. The state that a loop would keep in variables is in the structure instead, so the loop that uses the numbers and the code that makes them are apart.
+
+\begin{exercise}{steps}
+Write a |range(from, to, step)| for |for| loops that also counts downwards.
+\end{exercise}
+
+\begin{exercise}{fraction}
+Write a structure |Fraction| with methods |add|, |sub|, |mul| and |div|, that is always kept in lowest terms. Give it |Show| and |Ord|. How can |cmp| avoid an overflow?
+\end{exercise}
+
+\section{Other Names for Types}
+
+A |type| statement gives a type a second name:\index{type alias}
+
+\begin{plain}
+type Id = u32;
+type Index = Map[String, Vec[int]];
+\end{plain}
+
+It doesn't make a new type. An |Id| can be used wherever a |u32| can. There are two reasons for doing this. One is to have a single place where a decision like ``ids have 32 bits'' is made. The other is documentation: |Index| tells more than what it stands for.

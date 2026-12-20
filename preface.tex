@@ -1,0 +1,48 @@
+\chapter*{Preface}
+\addcontentsline{toc}{chapter}{Preface}
+\markboth{Preface}{Preface}
+
+Nili is a small, statically typed language that compiles to machine code. It was made around one question: how
+much of the safety of modern languages can be had without a garbage collector and without asking the programmer
+to write down how long things live? The answer Nili gives is a single rule, \emph{a reference only lives for the
+call it is passed to}, and most of the language follows from it.
+
+The result is a language in which ordinary programs read like ordinary programs. There are functions, loops,
+structures, lists and maps. Memory is freed by itself, at a moment that can be read off the page. An index past
+the end of an array stops the program instead of quietly corrupting it, and so does an addition that overflows.
+When a program has to step outside what can be checked, to talk to C or to the hardware, it says so with a word
+that means what it says: |ikwid|, \emph{I know what I'm doing}. The compiler, the runtime library and a small
+operating system kernel have been written in Nili, so the language has been used for the work it claims to be for.
+
+This book teaches the whole language. It is meant for people who have programmed before, in any language. It is not
+an introduction to programming, but a reader who knows what a variable, a loop and a function are will not need
+anything else. No knowledge of C is assumed until Chapter 9.
+
+The way to learn a language is to write programs in it, so the book shows programs, nearly all of them complete,
+and nearly all of them doing something a person might want done. They start small. Several come back later, grown:
+the line counter of Chapter 1 becomes a word counter and then a concordance, and the calculator of Chapter 4 turns
+into one that understands parentheses in Chapter 6.
+
+Chapter 1 is a tour. It goes through the central parts of the language quickly, leaving out details, so that you
+can write useful programs as soon as possible. Chapters 2 to 8 then go over the same ground carefully: types and
+expressions, control flow, functions and modules, ownership, structures and enums, errors, and the standard
+library. If you read only one of them slowly, let it be Chapter 5, on ownership. It is what makes Nili different
+from the languages you already know. Chapter 9 goes below the safe language, to raw pointers, C, assembly, and a
+kernel that runs with nothing underneath it.
+
+Appendix A is a reference manual. It states the rules without teaching them, and it is the place to look when a
+chapter and your program disagree. Appendix B lists the standard library. Appendix C has solutions to most of the
+exercises. Try an exercise before you read its solution; the point of them is the trying.
+
+\section*{How the examples were checked}
+
+Program text in this book was not typed in from memory. A script takes every complete program out of the book's
+source, compiles it, runs it and compares what it prints with what the page says it prints. Where the book
+shows a mistake, the script checks that the compiler really refuses it, and with those words. What can still be
+wrong is the prose, and for that the script is no help.
+
+\section*{Conventions}
+
+Program text and everything the computer prints is set in |this type|. A line that begins with |$| is a command
+typed at a shell; the |$| is the shell's prompt and is not typed. Programs are shown with the file name |main.nili|
+in error messages, because that is the name they were checked under.

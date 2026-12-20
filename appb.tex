@@ -1,0 +1,229 @@
+\chapter{Standard Library}
+
+The first two sections describe what is there without an import, and the others the modules that are imported as |std.name|. The signatures are written as in a program. |T| stands for any type.
+
+\section{Builtin Functions}
+
+\begin{plain}
+print(values, ...)
+\end{plain}
+Writes the values, separated by blanks, and a newline. Takes any number of basic values and values with |Show|.
+
+\begin{plain}
+read_line() -> Option[String]
+\end{plain}
+The next line of the standard input without its newline, or |None| at the end.
+
+\begin{plain}
+read_file(path: str) -> Result[String, String]
+write_file(path: str, text: str) -> Result[int, String]
+\end{plain}
+Read or write a whole file. |write_file| replaces the file and gives the number of bytes. The error is a message that names the file.
+
+\begin{plain}
+arg_count() -> int
+arg(i: int) -> String
+\end{plain}
+The command line. |arg(0)| is the program, and an |i| that is too large is a panic.
+
+\begin{plain}
+len(x) -> int
+\end{plain}
+The number of items in an array, slice, |Vec| or |Map|, or of bytes in a text.
+
+\begin{plain}
+box(x: T) -> Box[T]
+\end{plain}
+Puts |x| into memory of its own.
+
+\begin{plain}
+abs(x)   min(a, b)   max(a, b)
+\end{plain}
+On any number type. |abs| of the smallest signed number is a panic.
+
+\begin{plain}
+to_string(x) -> String
+parse_int(s: str) -> Option[int]
+parse_float(s: str) -> Option[float]
+\end{plain}
+Between values and text. The whole text must be a number, without blanks around it.
+
+\begin{plain}
+wrapping_add(a, b)   wrapping_sub(a, b)   wrapping_mul(a, b)
+\end{plain}
+Integer arithmetic that drops the bits that don't fit.
+
+\begin{plain}
+panic(message: str)
+\end{plain}
+Stops the program.
+
+\begin{plain}
+size_of(T) -> uint
+align_of(T) -> uint
+owns_memory(T) -> bool
+\end{plain}
+Facts about a type, known when the program is compiled. In a generic function, an |if owns_memory(T)| is decided for each type, and only the side taken has to make sense.
+
+\begin{plain}
+ptr_to(place) -> *T      ptr_from(address: uint) -> *T
+is_null(p: *T) -> bool   from_c(p: *u8) -> String
+\end{plain}
+For raw pointers, see Chapter 9. |from_c| copies a C string and needs |ikwid|.
+
+\section{Methods of the Builtin Types}
+
+\subsection{Text}
+
+|String| and |str| both have
+
+\begin{plain}
+contains(s: str) -> bool             whether s occurs
+find(s: str) -> Option[int]          where s occurs first, in bytes
+starts_with(s: str) -> bool
+ends_with(s: str) -> bool
+slice(start: int, end: int) -> String   the bytes from start to before end
+trim() -> String                     without blanks, tabs and newlines around
+split(sep: str) -> Vec[String]       the pieces between, empty ones too
+words() -> Vec[String]               the pieces between blanks
+chars() -> Vec[char]
+bytes() -> Vec[u8]
+clone() -> String
+as_ptr() -> *u8                      needs ikwid
+\end{plain}
+
+\noindent and |String| also
+
+\begin{plain}
+String.new() -> String
+String.from(s: str) -> String
+push(s: str)
+push_char(c: char)
+\end{plain}
+
+\subsection{Vec}
+
+\begin{plain}
+Vec.new() -> Vec[T]
+Vec.from(array) -> Vec[T]
+push(x: T)                 pop() -> Option[T]
+insert(i: int, x: T)       remove(i: int) -> T
+swap(i: int, j: int)       clear()
+contains(x) -> bool        clone() -> Vec[T]      plain items only
+as_ptr() -> *T             needs ikwid
+\end{plain}
+
+\subsection{Map}
+
+\begin{plain}
+Map.new() -> Map[K, V]
+insert(k: K, v: V)            adds or replaces
+remove(k) -> Option[V]        takes it out
+get(k) -> Option[V]           plain values only
+contains(k) -> bool
+keys() -> Vec[K]              in no particular order
+clear()
+\end{plain}
+
+A key of type |String| can be looked up with a |str|.
+
+\subsection{Option and Result}
+
+\begin{plain}
+is_some()   is_none()   is_ok()   is_err()      -> bool
+unwrap() -> T                 a panic if there is none
+unwrap_or(x: T) -> T          x if there is none
+\end{plain}
+
+\section{\texttt{std.vec}}
+
+\begin{plain}
+sort(v: &mut Vec[T])                    T: Ord, smallest first
+sort_by(v: &mut Vec[T], less: &func(&T, &T) -> bool)
+reverse(v: &mut Vec[T])
+contains(v: &Vec[T], x: &T) -> bool             T: Eq
+index_of(v: &Vec[T], x: &T) -> Option[int]      T: Eq
+max_at(v: &Vec[T]) -> Option[int]               T: Ord
+min_at(v: &Vec[T]) -> Option[int]               T: Ord
+map(v: &Vec[T], f: &func(&T) -> U) -> Vec[U]
+retain(v: &mut Vec[T], keep: &func(&T) -> bool)
+find(v: &Vec[T], test: &func(&T) -> bool) -> Option[int]
+any(v: &Vec[T], test: &func(&T) -> bool) -> bool
+all(v: &Vec[T], test: &func(&T) -> bool) -> bool
+count(v: &Vec[T], test: &func(&T) -> bool) -> int
+fold(v: &Vec[T], start: A, step: &func(A, &T) -> A) -> A
+\end{plain}
+
+Both sorts are stable and take time proportional to $n \log n$. |max_at|, |min_at|, |index_of| and |find| give positions; of several equal items, the first. |retain| keeps the items for which |keep| is true. |fold| begins with |start| and replaces it by |step| of it and each item in turn.
+
+\section{\texttt{std.text}}
+
+\begin{plain}
+join(parts: &Vec[String], sep: str) -> String
+repeat(text: str, n: int) -> String
+pad_left(text: str, width: int) -> String
+pad_right(text: str, width: int) -> String
+\end{plain}
+
+The width is in characters, and text that is longer already is left as it is.
+
+\section{\texttt{std.math}}
+
+\begin{plain}
+PI   TAU   E
+sqrt(x)   cbrt(x)   pow(x, y)   hypot(x, y)
+exp(x)    ln(x)     log2(x)     log10(x)
+sin(x)    cos(x)    tan(x)      asin(x)   acos(x)   atan(x)
+atan2(y, x)         sinh(x)     cosh(x)   tanh(x)
+floor(x)  ceil(x)   round(x)    trunc(x)  fmod(x, y)
+is_nan(x) -> bool   radians(degrees)      degrees(radians)
+gcd(a: int, b: int) -> int      ipow(base: int, exp: int) -> int
+\end{plain}
+
+Where no type is given it is |float|, and so is the result. Angles are in radians. |round| takes halves away from zero. |ipow| panics on overflow.
+
+\section{\texttt{std.os}}
+
+\begin{plain}
+eprint(text: str)                  a line on the standard error output
+exit(code: int)                    ends the program at once
+env(name: str) -> Option[String]   a variable of the environment
+shell(command: str) -> int         runs a command
+now_ms() -> int                    milliseconds since 1970
+\end{plain}
+
+|exit| writes out what has been printed, but runs no |defer|. |shell| returns what the C function |system| does: 0 for success, and on Linux and macOS the exit code of the command times 256 otherwise.
+
+\section{\texttt{std.random}}
+
+\begin{plain}
+new(seed: int) -> Random      the same numbers for the same seed
+from_time() -> Random         different numbers each time
+
+next() -> u64                        any number
+below(n: int) -> int                 0 up to n - 1
+between(low: int, high: int) -> int  low up to high
+fraction() -> float                  0.0 up to below 1.0
+coin() -> bool
+\end{plain}
+
+The first two are functions of the module and the others methods of a |Random|. Not for secrets.
+
+\section{\texttt{std.c}}
+
+The C functions on which the modules above are built, such as |getenv| and |exit|, declared as |extern|. Calling them needs an |ikwid|.
+
+\section{The Compiler}
+
+\begin{plain}
+nili run file.nili arguments           build and run
+nili build file.nili -o program        build
+nili -c file.nili                      only check
+nili fmt files                         lay out source files
+nili fmt --check files                 only say which would change
+nili lsp                               language server for editors
+nili -l file.nili                      show the LLVM code
+nili --version
+\end{plain}
+
+|nili build| also takes |-O0| to |-O3|, where |-O2| is the default and |-O0| builds fastest, |-L| and |-l| for libraries, |.o| and |.a| files, and |--freestanding| with |--target| |x86_64|, |aarch64| or |riscv64|.

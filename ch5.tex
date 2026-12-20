@@ -1,0 +1,552 @@
+\chapter{Ownership and References}
+
+Programs need memory whose size isn't known when they are written: the text of a line, the items of a list. Somebody has to ask for it, and somebody has to give it back. Giving it back is the hard part. If it is
+forgotten, the program grows until the machine is full. If it is done too early, some other part of the program goes on using memory that now belongs to something else, and that kind of mistake can stay hidden for years, and then
+open a door for an intruder.
+
+There are two well-known ways to deal with this. In C the programmer gives memory back by hand and must never be wrong. In Java, Python, Go and many others a \emph{garbage collector} looks from time to time for memory that nothing
+uses any more. Rust found a third way, in which the compiler proves that every use is valid, at the price of a rather intricate system of rules.
+
+Nili belongs to the third kind, and tries to be the simplest member of it. Its rules fit on one page, and this chapter explains them.
+
+\section{Owners}
+
+Values of some types hold memory of variable size. These are the types |String|, |Vec|, |Map| and |Box|, and every structure, enum or array that has one of them inside. We say that such a value \emph{owns} memory.\index{ownership}
+
+Everything else, numbers, |char|, |bool|, |str|, and structures made of only those, is a \emph{plain} value. Plain values are copied whenever they go somewhere, and nothing in this chapter concerns them.
+
+There are three rules of ownership.
+
+\begin{enumerate}
+\item Each value that owns memory has exactly one owner.
+\item When the owner goes away, the memory is freed.
+\item Giving the value to someone else makes them the owner.
+\end{enumerate}
+
+An owner is usually a variable, and it goes away at the end of the block it was made in:
+
+\begin{plain}
+func report() {
+    mut text = String.new();      // text owns nothing yet
+    text.push("three ");          // now it owns some memory
+    text.push("words");           // perhaps more
+    print(text);
+}                                 // and here it is freed
+\end{plain}
+
+Nothing in |report| speaks about memory, yet it is clear at which point it is freed. It is always the same point. There is no collector that may come at a bad moment, and nothing is counted while
+the program runs.
+
+A value can also be owned by another value. A |Vec[String]| owns its strings, and a structure owns what is in its fields. When the list is freed, the strings are freed with it.
+
+\section{Moving}
+
+Assigning a value that owns memory to another variable, passing it to a function, returning it, or putting it into a list or structure makes the new place the owner. The value \emph{moves}.\index{moving} What moves is only the small fixed
+part, with the address of the memory and the length; the characters of a text or the items of a list stay where they are. Moving a list of a million items costs the same as moving an empty one.
+
+After that the old name can't be used, since it no longer owns anything:
+
+%% error
+\begin{program}
+func shelve(books: Vec[String]) {
+    print("shelved", len(books));
+}
+
+func main() {
+    mut books = Vec.from([String.from("Emma"), String.from("Ulysses")]);
+    shelve(books);
+    books.push(String.from("Dracula"));
+}
+\end{program}
+\begin{prints}
+main.nili:8:5: error: use of moved value 'books'
+ 8 |     books.push(String.from("Dracula"));
+   |     ^
+   = help: it was moved away before, give it a new value first or lend it with & where it moved
+\end{prints}
+
+The compiler knows the state of every variable at every point. If a value is moved in one branch of an |if|, it counts as moved after the |if|. If it is moved in a loop, the second round would find it gone, and that is an error too.
+
+A moved variable is not dead for ever. If it is |mut|, it can be given a new value, and is then as good as new. Chapter 1 had an example that is worth another look:
+
+\begin{plain}
+while let Some(line) = read_line() {
+    if line > last {
+        last = line;
+    }
+}
+\end{plain}
+
+In each round there is a new |line|, which owns its text. If it comes later in the alphabet, the text moves to |last|, and what |last| owned before is freed at that moment, for its owner is getting another value. If it doesn't, |line| goes away at the end of the body and takes the text
+along. In either case nothing is left over, and nothing was copied.
+
+Moves make it natural to build something and hand it over:
+
+\begin{program}
+func squares(n: int) -> Vec[int] {
+    mut v: Vec[int] = Vec.new();
+    for i in 0..n {
+        v.push(i * i);
+    }
+    return v;
+}
+
+func main() {
+    v = squares(5);
+    print(len(v), v[4]);
+}
+\end{program}
+\begin{prints}
+5 16
+\end{prints}
+
+The list is not copied when it is returned. |v| in |main| becomes the owner of what |v| in |squares| built.
+
+\subsection{Copies}
+
+When you do want two of something, ask for it. |String| has the method |clone|, which makes an independent copy with memory of its own:\index{clone@\texttt{clone}}
+
+\begin{body}
+a = String.from("one");
+mut b = a.clone();
+b.push(" more");
+print(a, b);
+\end{body}
+\begin{prints}
+one one more
+\end{prints}
+
+A |Vec| has |clone| if its items are plain. Copies of large things are expensive, and since they have to be written, they can be seen. If a program is slower than it should be, its |clone|s are a good place to look first.
+
+\section{Lending}
+
+If a function took away everything it is given, even to look at it, programs would have to hand things back all the time. Instead the caller can keep the value and \emph{lend} it, which is written with |&|.\index{lending}\index{reference} What the function then gets is a \emph{reference}:
+
+\begin{program}
+func total(prices: &Vec[int]) -> int {
+    mut sum = 0;
+    for p in prices {
+        sum += p;
+    }
+    return sum;
+}
+
+func main() {
+    mut prices = Vec.from([300, 1250, 499]);
+    print(total(&prices));
+    prices.push(50);
+    print(total(&prices));
+}
+\end{program}
+\begin{prints}
+2049
+2099
+\end{prints}
+
+The call |total(&prices)| lends |prices|. While |total| runs it can look at the list. When it returns, the loan is over, and |main| goes on as the owner it has been all the time. Nothing is freed at the end of |total|, because |total| owns nothing.
+
+To let a function change a value, lend it with |&mut|:\index{mutable reference}
+
+\begin{program}
+// swaps two numbers
+func swap(a: &mut int, b: &mut int) {
+    old = *a;
+    *a = *b;
+    *b = old;
+}
+
+func main() {
+    mut x = 1;
+    mut y = 2;
+    swap(&mut x, &mut y);
+    print(x, y);
+}
+\end{program}
+\begin{prints}
+2 1
+\end{prints}
+
+Here we need the operator |*|, which goes from the reference to the thing it refers to.\index{dereference} Without it, |a = b| would seem to say that the parameter itself should change. Most of the time you don't see the star. Fields, items, method calls, |len| and loops go through a
+reference by themselves, so |prices.push(50)| and |p.x| look the same whether |prices| and |p| are references or not.
+
+Numbers are copied when they are passed, so a function that swapped two plain |int| parameters would accomplish nothing. It would swap its own copies. That is the reason to lend a number.
+
+Only a |mut| variable can be lent with |&mut|. And a function that got a thing as |&| can't change it, nor lend it on as |&mut|.
+
+\section{The Rule}
+
+Now for the rule that the whole design rests on:\index{reference!rule}
+
+\rulebox{A reference only lives for the call it is passed to.}
+
+You can write |&x| as an argument of a call, and nowhere else. You can write |&T| as the type of a parameter, and nowhere else. A reference can't be assigned to a variable, put into a structure or a list, or returned:
+
+%% error
+\begin{program}
+func main() {
+    s = String.from("hello");
+    r = &s;
+}
+\end{program}
+\begin{prints}
+main.nili:3:9: error: references can only be passed to functions, cannot keep &String
+ 3 |     r = &s;
+   |         ^
+   = help: a reference only lives for the call it is passed to, keep the value itself or where to find it
+\end{prints}
+
+What do we get for this restriction? The great danger of references in other languages is that they outlive what they refer to: the list is freed, and somewhere a reference still points at where it was. In Nili, the owner is the caller, who is waiting for the call to return. It can't
+go away during the call. And after the call there is no reference left. So a reference always refers to something that exists, and there is nothing to prove and nothing to write down about how long things live.
+
+You may ask whether a language in which no reference can be kept is not badly handicapped. It is a real restriction, and Section \ref{sec:without} shows what to do instead. But consider how much works as it is. Every function that inspects or modifies something, and that is most functions, needs a reference for exactly the time of the call.
+
+\section{One Call at a Time}
+
+There is one danger left. During a call, two references might refer to the same thing:
+
+%% error
+\begin{program}
+func append_all(to: &mut Vec[int], from: &Vec[int]) {
+    for x in from {
+        to.push(x);
+    }
+}
+
+func main() {
+    mut v = Vec.from([1, 2, 3]);
+    append_all(&mut v, &v);
+}
+\end{program}
+\begin{prints}
+main.nili:9:24: error: cannot borrow 'v' as mutable while it is also borrowed
+ 9 |     append_all(&mut v, &v);
+   |                        ^
+   = help: one call can change 'v' or look at it, not both, copy what it reads into a variable first
+\end{prints}
+
+If this were allowed, the loop would go through a list that grows while it runs. Worse, when a list outgrows its memory it moves to a larger piece, and the loop would go on reading the old one, which has been freed.
+
+So within one call a value can be lent with |&mut| once, or with |&| any number of times, but not both.\index{borrow checking} One can change it, or many can look at it. Since references live for a single call, the compiler only has to look at one call at a time to make sure, and its messages point at the very argument.
+
+To append a list to itself, make a copy of it first, and then there are two things. That is not an evasion, it is what the operation means.
+
+The same care applies inside a single expression. Here the first argument is an item that still sits in the list, while the second frees the list's items:
+
+%% error
+\begin{program}
+func clear(v: &mut Vec[String]) -> int {
+    n = len(v);
+    v.clear();
+    return n;
+}
+
+func main() {
+    mut names = Vec.from([String.from("ada"), String.from("alan")]);
+    print(names[0], clear(&mut names));
+}
+\end{program}
+\begin{prints}
+main.nili:9:27: error: cannot change 'names' here, something before this still looks into it
+ 9 |     print(names[0], clear(&mut names));
+   |                           ^
+   = help: work out the part that changes 'names' first and keep it in a variable
+\end{prints}
+
+The message says what to do about it. Work out the second part first:
+
+\begin{plain}
+n = clear(&mut names);
+\end{plain}
+
+\noindent and then it is also plain to the reader that there is no |names[0]| left to print.
+
+\section{Text}
+
+Text gets a small convenience. A literal like |"hello"| is a |str|: a view of characters that live somewhere else, in this case in the program itself. A |String| owns its characters.\index{str@\texttt{str}!and \texttt{String}}
+
+A function that only reads a text should take a |str|. Then it can be called with a literal, and also with a |String|, which is lent automatically, without an |&|:
+
+\begin{program}
+func starts_with_vowel(word: str) -> bool {
+    for c in word {
+        match c {
+            'a' | 'e' | 'i' | 'o' | 'u' => { return true; }
+            _ => { return false; }
+        }
+    }
+    return false;
+}
+
+func main() {
+    owned = String.from("apple");
+    print(starts_with_vowel(owned), starts_with_vowel("pear"));
+    print(owned);
+}
+\end{program}
+\begin{prints}
+true false
+apple
+\end{prints}
+
+But unlike a reference, a |str| \emph{can} be kept in variables and structures, since the literals it usually stands for live as long as the program. What if a function did that with a |str| that was really a lent |String|? The compiler finds out which functions keep their |str|
+arguments. To those a |String| is not lent:
+
+%% error
+\begin{program}
+struct Label { text: str }
+
+func label(text: str) -> Label {
+    return Label { text: text };
+}
+
+func main() {
+    name = String.from("jam");
+    l = label(name);
+    print(l.text);
+}
+\end{program}
+\begin{prints}
+main.nili:9:15: error: 'text' is kept by the function, pass a str or make it take String
+ 9 |     l = label(name);
+   |               ^
+   = help: the function keeps the str after it returns, a lent String would be freed under it
+\end{prints}
+
+A structure that is to keep a text of its own should have a |String| in it. As a rule of thumb, use |str| for parameters, and |String| for everything that is stored.
+
+\section{Lists of Things That Own Memory}
+
+An item of a list belongs to the list. It can be looked at and changed where it is, but it can't simply be taken, because the list would be left with an item that owns nothing:
+
+%% error
+\begin{program}
+func main() {
+    names = Vec.from([String.from("ada"), String.from("alan")]);
+    first = names[0];
+    print(first);
+}
+\end{program}
+\begin{prints}
+main.nili:3:18: error: cannot move String out of here, it owns memory
+ 3 |     first = names[0];
+   |                  ^
+   = help: only a whole variable can be moved, take this part out with remove or pop instead
+\end{prints}
+
+There are several right ways, depending on what is meant. To take an item out, so that the list gets shorter, use |remove| or |pop|. To get a copy, use |clone|. To exchange items, there is |swap|. To just look, use |names[0]| directly wherever it is needed:
+
+\begin{body}
+mut names = Vec.from([String.from("ada"), String.from("alan"), String.from("grace")]);
+last = names.pop().unwrap();
+first = names.remove(0);
+copied = names[0].clone();
+print(first, copied, last, len(names), names[0]);
+\end{body}
+\begin{prints}
+ada alan grace 1 alan
+\end{prints}
+
+A loop over a list lends each item to the loop variable, as a call would. Inside the loop the items can be read and lent on. They can't be moved away, and the list can't be changed, because the loop is looking at it:
+
+%% error
+\begin{program}
+func main() {
+    mut names = Vec.from([String.from("ada"), String.from("alan")]);
+    for name in names {
+        if name == "ada" {
+            names.push(String.from("ada again"));
+        }
+    }
+}
+\end{program}
+\begin{prints}
+main.nili:5:13: error: cannot change or move 'names' while a for loop goes over its items
+ 5 |             names.push(String.from("ada again"));
+   |             ^
+   = help: the loop lends each item, note what to change and do it after the loop
+\end{prints}
+
+In some languages this loop runs for ever, in others it crashes, and in a few it throws an exception. To change a list while going through it, use positions:
+
+\begin{program}
+// removes every empty line
+func drop_empty(lines: &mut Vec[String]) {
+    mut i = 0;
+    while i < len(lines) {
+        if len(lines[i]) == 0 {
+            lines.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+}
+
+func main() {
+    mut lines = "one\n\n\ntwo\n".split("\n");
+    drop_empty(&mut lines);
+    print(len(lines), lines[0], lines[1]);
+}
+\end{program}
+\begin{prints}
+2 one two
+\end{prints}
+
+A position is only advanced when nothing was removed, since after a removal the next item sits where the old one was. Each |remove| moves all items after it, so for long lists it is better to make a new one with the items to keep.
+
+\begin{exercise}{dropfast}
+Rewrite |drop_empty| so that its time grows with the length of the list and not with its square. Can it be done without a second list?
+\end{exercise}
+
+\section{Doing Without Stored References}\label{sec:without}
+
+In other languages you would at times keep a reference in a structure. In Nili, you keep one of three other things instead.
+
+\emph{The value itself.} Often the reference was only there to save a copy, and it turns out that the structure can be the owner.
+
+\emph{A position.} If the things live in a list, remember the index instead of a reference.\index{index instead of reference} This suits everything with many connections, like graphs, trees that know their parents, or an employee who has a manager who is also an employee:
+
+\begin{program}
+struct Person { name: String, boss: Option[int] }
+
+struct Company { people: Vec[Person] }
+
+impl Company {
+    // adds somebody and returns their position
+    func hire(mut self, name: str, boss: Option[int]) -> int {
+        self.people.push(Person { name: String.from(name), boss: boss });
+        return len(self.people) - 1;
+    }
+
+    // the names from who up to the top
+    func chain(&self, who: int) -> String {
+        mut out = self.people[who].name.clone();
+        mut at = self.people[who].boss;
+        while let Some(boss) = at {
+            out.push(" < ");
+            out.push(self.people[boss].name);
+            at = self.people[boss].boss;
+        }
+        return out;
+    }
+}
+
+func main() {
+    mut c = Company { people: Vec.new() };
+    ada = c.hire("ada", None);
+    alan = c.hire("alan", Some(ada));
+    grace = c.hire("grace", Some(alan));
+    print(c.chain(grace));
+}
+\end{program}
+\begin{prints}
+grace < alan < ada
+\end{prints}
+
+An index is a plain number and can be copied and stored without any ceremony. It stays right when the list grows and moves to other memory, where a reference would have gone bad. And if it is ever wrong, you get a panic with a line number and not a mysterious crash. The compiler of Nili is written in this style throughout:
+its syntax trees, types and symbols are all lists, and refer to each other by position.
+
+There is one thing to watch. If items are removed from the middle, the positions after it shift. Either don't remove, and mark items as unused, or use a |Map| with a key that never changes.
+
+\emph{A key.} In a |Map|, things are found by name or number. Store the key.
+
+The advantages of this are not only of the negative kind. Data made of values and numbers can be printed, compared, copied and written to a file, and one glance at a structure's definition shows what it owns.
+
+\section{Boxes}
+
+A |Box| owns a single value that lives in memory of its own:\index{Box@\texttt{Box}}
+
+\begin{body}
+b = box(41);
+print(*b + 1);
+\end{body}
+\begin{prints}
+42
+\end{prints}
+
+That alone is of little use. Its purpose is to make types that contain themselves. A structure can't have a field of its own type, for its size would be infinite. But it can have a box, which has the size of an address whatever is inside.
+
+Here is the old workhorse of data structures, the linked list. Each node holds a value and, perhaps, a box with the next node:\index{linked list}
+
+\begin{program}
+struct Node { value: int, next: Option[Box[Node]] }
+
+func length(list: &Option[Box[Node]]) -> int {
+    match list {
+        Some(node) => { return 1 + length(&node.next); }
+        None => { return 0; }
+    }
+}
+
+func show(list: &Option[Box[Node]]) {
+    if let Some(node) = list {
+        print(node.value);
+        show(&node.next);
+    }
+}
+
+func main() {
+    mut list: Option[Box[Node]] = None;
+    for i in 1..=3 {
+        list = Some(box(Node { value: i, next: list }));
+    }
+    print(length(&list));
+    show(&list);
+}
+\end{program}
+\begin{prints}
+3
+3
+2
+1
+\end{prints}
+
+In the |for| loop, the old list moves into the new node, and the new node becomes the list. Nothing is copied. The functions |length| and |show| deal with the first node themselves and call themselves with the rest. When |list| goes away at the end of |main|, it takes the first node along, which takes the second, and so on.
+
+A box, like a list, can be looked into and changed in place, but nothing can be moved out of it, for that would leave a hole. |rest = node.next;| is an error here for the same reason as |first = names[0];| was above. So a chain of boxes is something to build and to walk through, and not something to take apart.
+
+It must be said that a |Vec| is better than a linked list at nearly everything: it is smaller, faster to go through, and simpler. Boxes come into their own with trees, which Chapter 6 takes up.
+
+\begin{exercise}{listlast}
+Write a function that gives the last value of such a list, if there is one, and one that tells whether the values are in ascending order.
+\end{exercise}
+
+\section{When Things Are Freed}
+
+The end of a block frees what the block's variables still own, the last variable first. Statements put off with |defer| are executed before that, so they can still use everything.
+
+Assigning to a variable frees what it owned before. |v.clear()| frees the items of a list, and |remove| and |pop| give them to you. A value that is made and not kept, like the result of a call whose value nobody uses, is freed at the end of the statement.
+
+If you want something freed early, put it in a block of its own, or assign an empty value to it:
+
+\begin{plain}
+{
+    data = read_file("big.txt");
+    ...
+}                           // data is gone from here on
+\end{plain}
+
+When a program ends through a panic nothing is freed; the operating system takes all the memory back.
+
+\section{Summary}
+
+Everything in this chapter can be put on a small card.
+
+\begin{itemize}
+\item |String|, |Vec|, |Map|, |Box| and what contains them have one owner. Everything else is copied.
+\item Assigning, passing, returning or storing a value moves it. After that the old name is empty.
+\item |&x| lends a value to look at, |&mut x| to change, for one call.
+\item In one call, a value is lent once to change, or many times to look at.
+\item What sits in a list is taken out with |remove|, |pop| or |swap|, or copied with |clone|.
+\item Store values, positions or keys. Never references.
+\end{itemize}
+
+The compiler checks all of it. At first it will seem to find fault with a great deal. Usually there is a real question behind the complaint, ``who is responsible for this now?'', and once it has an answer, the program is often not only correct but also clearer.
+
+\begin{exercise}{stack}
+Write a structure |Queue| of |String|s with the methods |put|, which adds at the end, and |take|, which removes from the front. |Vec.remove(0)| is slow for long queues. Use two |Vec|s instead: one for coming in and one for going out, which is filled from the other when it
+is empty.
+\end{exercise}
+
+\begin{exercise}{graph}
+Represent a map of cities and the roads between them with positions instead of references. Write a function that finds the smallest number of roads between two cities.
+\end{exercise}

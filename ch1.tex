@@ -1,0 +1,853 @@
+\chapter{A Tour of Nili}
+
+This chapter walks through the whole language once, quickly. It leaves out a great deal, and it says so where that matters. What it does show are programs that work, from a single line up to one that counts the words of a text and sorts them. By the end you will have seen variables, loops, functions, text, lists and structures, and had a first look at ownership, the idea that sets Nili apart.
+
+If you know other languages, much of it will look familiar, and you may be tempted to skip ahead. Read at least the sections on text, lists and lending. What looks familiar there isn't quite.
+
+\section{Getting Started}
+
+Custom demands that the first program in a new language greets the world, and there is no reason to break with it:
+
+\begin{program}
+func main() {
+    print("hello, world");
+}
+\end{program}
+
+Put it in a file called |hello.nili| and compile it with\index{nili build@\texttt{nili build}}
+
+\begin{plain}
+$ nili build hello.nili -o hello
+\end{plain}
+
+When all is well the compiler says nothing, and there is a new file named |hello|. Run it:
+
+\begin{plain}
+$ ./hello
+hello, world
+\end{plain}
+
+While you are trying things out, |nili run hello.nili| does both steps at once and leaves no file behind.
+
+What do these three lines say? The word |func| announces a \emph{function}, a piece of program with a name. This one is called |main|, and that name matters, because the program starts by running the function |main|.\index{main@\texttt{main}} Every program has exactly one. All other names are yours to choose.
+
+Between the parentheses a function lists what it wants to be given. |main| wants nothing here, so they are empty. Between the braces stands what it does, one \emph{statement} after another.
+
+This |main| has one statement,
+
+\begin{plain}
+print("hello, world");
+\end{plain}
+
+\noindent which \emph{calls} another function, |print|, and hands it a piece of text. |print| comes with the language. It writes whatever it is given and ends the line.\index{print@\texttt{print}} Text in double quotes is called a \emph{string literal}. Some characters can't be typed into one directly and have a substitute that starts with a backslash: |\n| is the end of a line, |\t| a tab, |\"| a double quote, and |\\| a backslash.
+
+Every statement ends with a semicolon. Leave it out and the compiler tells you, at the place where it noticed:
+
+%% error
+\begin{program}
+func main() {
+    print("hello, world")
+}
+\end{program}
+\begin{prints}
+main.nili:3:1: error: expected ';' after expression
+ 3 | }
+   | ^
+\end{prints}
+
+Messages have this form throughout: the file, line and column, what is wrong, and the line itself with a mark under
+the place. Many have a further line that begins with |help:| and says what to do about it.
+
+\begin{exercise}{hello}
+Make the program greet you by name. Then spoil it in three different ways and read what the compiler has to say about each.
+\end{exercise}
+
+\begin{exercise}{printargs}
+What does |print| do when it is called with nothing between the parentheses? With two texts, separated by a comma? With a text that contains |\n|? Guess first, then try.
+\end{exercise}
+
+\section{Variables and Arithmetic}
+
+The next program prints how far a stone has fallen after each second, by the formula $d = \frac{1}{2} g t^2$, and how
+fast it is then going:
+
+\begin{program}
+// how far a dropped stone has fallen, second by second
+
+func main() {
+    last = 8;        // when to stop
+    mut t = 0;       // seconds
+
+    while t <= last {
+        distance = 981 * t * t / 200;
+        speed = 981 * t / 100;
+        print(t, distance, speed);
+        t = t + 1;
+    }
+}
+\end{program}
+\begin{prints}
+0 0 0
+1 4 9
+2 19 19
+3 44 29
+4 78 39
+5 122 49
+6 176 58
+7 240 68
+8 313 78
+\end{prints}
+
+Everything from |//| to the end of a line is a \emph{comment}\index{comment}, which the compiler ignores. Use comments to say what the
+code does not say by itself.
+
+A \emph{variable} comes into being when it is first given a value:
+
+\begin{plain}
+last = 8;
+\end{plain}
+
+There is no separate declaration. The variable's type is the type of its value, here |int|, a whole number of 64
+bits with a sign. From then on |last| is an |int| and nothing else. A type can also be written out, as
+|last: int = 8;|, and sometimes has to be, but usually the value says enough.
+
+A variable made this way never changes. That is not an oversight. Most names in most programs get one value and keep
+it, and a reader who knows that has less to keep in mind. A variable that is to change says so with the word
+|mut|,\index{mut@\texttt{mut}} for \emph{mutable}:
+
+\begin{plain}
+mut t = 0;
+\end{plain}
+
+If you forget it, the compiler reminds you:
+
+%% error
+\begin{program}
+func main() {
+    t = 0;
+    t = t + 1;
+    print(t);
+}
+\end{program}
+\begin{prints}
+main.nili:3:5: error: cannot assign to immutable 't'
+ 3 |     t = t + 1;
+   |     ^
+   = help: declare it as `mut t = ...` to change it
+\end{prints}
+
+The lines of the table differ only in |t|, so the program describes one line and repeats it:
+
+\begin{plain}
+while t <= last {
+    ...
+}
+\end{plain}
+
+A |while| loop repeats its \emph{body}, the part in braces, as long as its condition holds. It looks at the condition before each round, so if it doesn't hold at the start, the body never runs. The condition needs no parentheses. The braces can't be left out, even when there is only one statement between them.
+
+The variables |distance| and |speed| are made inside the body. They belong to it: each time around there are new
+ones, and outside the braces they don't exist. That is why they need no |mut| although they have another value each
+time.
+
+Why does the formula divide 981 by 200, and not simply multiply by 9.81 and divide by 2? Because these are whole numbers, and a division of whole numbers gives a whole number, \emph{without} the fraction.\index{division!integer} |7 / 2| is 3, and |1 / 2| is 0. So it is best to multiply first and divide last, when there is the most to divide.
+
+The table could be better. Its columns are crooked, and we have lost the fractions. For
+fractions there is the type |float|, a floating point number, and for layout there are \emph{format strings}:
+
+\begin{program}
+// how far a dropped stone has fallen, with fractions
+
+func main() {
+    gravity = 9.81;
+    mut t = 0.0;
+
+    while t <= 2.0 {
+        distance = gravity * t * t / 2.0;
+        speed = gravity * t;
+        print(f"{t:4.1} {distance:8.2} {speed:8.2}");
+        t = t + 0.5;
+    }
+}
+\end{program}
+\begin{prints}
+ 0.0     0.00     0.00
+ 0.5     1.23     4.91
+ 1.0     4.91     9.81
+ 1.5    11.04    14.71
+ 2.0    19.62    19.62
+\end{prints}
+
+A number with a decimal point is a |float|. The types do not mix: |2 * gravity| is an error, because |2| is an |int|, and it
+has to be written |2.0 * gravity|. This may feel strict at first. It means that no number ever changes its nature without
+your saying so.
+
+A string with an |f| in front is a format string.\index{format string} Whatever stands between braces in it is an expression, and its value
+is put into the text at that place. After a colon comes how the value is to look:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+|{x}| & as short as it can be without losing anything \\
+|{x:6}| & at least 6 characters wide \\
+|{x:.2}| & two digits after the decimal point \\
+|{x:6.2}| & at least 6 wide and two digits after the point \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Widths are made up with spaces, on the left for numbers and on the right for text. Chapter 8 has the rest.
+
+\begin{exercise}{reverse-stone}
+Let the stone rise: print the last table from the bottom to the top, beginning at 2 seconds and ending at 0.
+\end{exercise}
+
+\begin{exercise}{heading}
+Nobody can tell what the numbers in the table mean. Give each column a title that lines up with it.
+\end{exercise}
+
+\begin{exercise}{temperature}
+A mile is 1.609344 kilometres. Print a table for travellers that gives the miles for every tenth kilometre up to 100.
+\end{exercise}
+
+\section{The For Statement}
+
+Counting from one number to another is so common that it has a statement of its own. With it, the first table shrinks to this:
+
+\begin{program}
+func main() {
+    for t in 0..=8 {
+        print(f"{t:3} {981 * t * t / 200:6}");
+    }
+}
+\end{program}
+\begin{prints}
+  0      0
+  1      4
+  2     19
+  3     44
+  4     78
+  5    122
+  6    176
+  7    240
+  8    313
+\end{prints}
+
+There is nothing left to start, to test or to add up. The loop does that, and since each round gets a |t| of its own, there is no |mut| either.\index{for@\texttt{for}}
+
+The expression |0..=8| is a \emph{range}\index{range}, the numbers from 0 to 8. Without the equals sign, |0..8| leaves out its
+end and stops at 7. That may seem the odd choice for the shorter form, but it is the one wanted most: a list of 8
+things has positions 0 to 7, and |0..n| does something exactly |n| times.
+
+The place where a variable could go can hold any expression, as |981 * t * t / 200| inside the braces shows.
+
+So use |for| to go through something, be it numbers or a list, and |while| when you can only say when to stop but not how many rounds it will take.
+
+\section{Named Constants}
+
+What is 981? Whoever wrote the program knew. Whoever reads it next year may have to guess, and if the number occurs in five places, whoever changes it may miss one. A name cures both:
+
+\begin{program}
+GRAVITY = 981;       // centimetres per second, each second
+LAST = 4;
+
+func main() {
+    for t in 0..=LAST {
+        print(t, GRAVITY * t * t / 200);
+    }
+}
+\end{program}
+\begin{prints}
+0 0
+1 4
+2 19
+3 44
+4 78
+\end{prints}
+
+A variable outside all functions is \emph{global}\index{global variable}: every function after it can use it. And since a variable
+without |mut| never changes, a global without |mut| is a constant, with nothing more to learn. By convention such names
+are written in capitals. You may also put the word |const| in front, which changes nothing and is there for readers
+who are used to it.
+
+\section{Reading Input}
+
+Most useful programs read something, do something with it, and write something. This section has a few of the kind, each a little more than the last.
+
+The function |read_line()| gives the next line of the program's input, without the newline at its end. But what
+should it give when there are no more lines? It can't give an empty line, since there are real empty lines. What it
+gives is an \emph{option}\index{Option@\texttt{Option}}: either |Some(line)|, with a line inside, or |None|, with nothing. The simplest program that uses
+it copies its input to its output, a line at a time:
+
+%% stdin to be, or not
+%% stdin to be
+\begin{program}
+// copies its input to its output
+
+func main() {
+    while let Some(line) = read_line() {
+        print(line);
+    }
+}
+\end{program}
+\begin{prints}
+to be, or not
+to be
+\end{prints}
+
+Read |while let| as ``as long as the value looks like this''. Each time around, |read_line()| is called. If what
+comes back has the form |Some(line)|, the text inside is given the name |line| and the body is executed. If it is |None|, the
+loop ends. There is no way to forget the test, because the line can't be reached without it.
+
+On a terminal, end the input by typing control-D on Linux and macOS, or control-Z and return on Windows. To give a
+program a file as its input, use the shell: |./copy < poem.txt|.
+
+\subsection{Counting Lines and Characters}
+
+The next program counts:
+
+%% stdin to be, or not
+%% stdin to be
+\begin{program}
+// counts the lines and bytes of its input
+
+func main() {
+    mut lines = 0;
+    mut bytes = 0;
+
+    while let Some(line) = read_line() {
+        lines += 1;
+        bytes += len(line) + 1;
+    }
+    print(lines, bytes);
+}
+\end{program}
+\begin{prints}
+2 20
+\end{prints}
+
+The operator |+=| adds to a variable: |lines += 1| means |lines = lines + 1|, and there is the same for the other
+operators.\index{assignment operators} The function |len| gives the length of a text in bytes. We add 1 for the newline that |read_line| took off.
+
+\subsection{Counting Words}
+
+The third in the family counts lines, words and bytes, where a word is anything between spaces, tabs and line ends.
+The method |words()| of a text cuts it up that way and gives a list of the pieces:
+
+%% stdin   the quick  brown fox
+%% stdin jumps
+\begin{program}
+// counts lines, words and bytes
+
+func main() {
+    mut lines = 0;
+    mut words = 0;
+    mut bytes = 0;
+
+    while let Some(line) = read_line() {
+        lines += 1;
+        words += len(line.words());
+        bytes += len(line) + 1;
+    }
+    print(lines, words, bytes);
+}
+\end{program}
+\begin{prints}
+2 5 29
+\end{prints}
+
+A \emph{method} is a function that belongs to a type and is called with a dot after a value of that type. |len| works on lists
+as well as on text, so |len(line.words())| is the number of words.
+
+It is instructive to do it by hand as well, looking at one character at a time. This version also shows |if| and the
+\emph{logical operators}:
+
+%% stdin   the quick  brown fox
+%% stdin jumps
+\begin{program}
+func main() {
+    mut words = 0;
+
+    while let Some(line) = read_line() {
+        mut inside = false;       // in a word at the moment?
+        for c in line {
+            if c == ' ' || c == '\t' {
+                inside = false;
+            } else if !inside {
+                inside = true;
+                words += 1;
+            }
+        }
+    }
+    print(words);
+}
+\end{program}
+\begin{prints}
+5
+\end{prints}
+
+A |for| over a text gives its characters one by one. A single character is written in single quotes, like |'a'|, and
+its type is |char|. The variable |inside| holds |true| or |false|, the two values of type |bool|; it remembers whether the last
+character was part of a word. A new word begins at each character that is in a word when the one before was not.
+
+The operator \Verb!||! means ``or'', |&&| means ``and'', and |!| means ``not''. In \Verb!a || b! the right side is looked at only if the
+left side is false, and correspondingly for |&&|.\index{logical operators}
+
+The |if| statement tests a condition and executes the statements in braces when it is true. After that there may be an
+|else| with statements for the other case, and the statement after |else| may be another |if|, so that a chain of
+questions reads downwards. As with |while|, the braces are not optional.
+
+\begin{exercise}{wctest}
+Someone claims that the two word counters always agree. Which inputs would you try in order to prove them wrong?
+\end{exercise}
+
+\begin{exercise}{longwords}
+Write a program that reads a text and prints how many of its words have more than six characters.
+\end{exercise}
+
+\begin{exercise}{numbered}
+Write a program that puts its number in front of each line of its input.
+\end{exercise}
+
+\section{Arrays}
+
+Which letters does a language use most? To find out, we need a counter for each letter. Twenty-six variables would be a nuisance, since the program couldn't choose among them while it runs. An \emph{array}\index{array} is a row of values under one name:
+
+%% stdin she sells sea shells
+%% stdin by the sea shore
+\begin{program}
+// counts the letters a to z in its input, and prints a bar for each that occurs
+
+func main() {
+    mut counts = [0; 26];
+
+    while let Some(line) = read_line() {
+        for c in line {
+            if c >= 'a' && c <= 'z' {
+                counts[int(c) - int('a')] += 1;
+            }
+        }
+    }
+    for i in 0..26 {
+        if counts[i] > 0 {
+            mut bar = String.new();
+            for n in 0..counts[i] {
+                bar.push("#");
+            }
+            print(char(int('a') + i), bar);
+        }
+    }
+}
+\end{program}
+\begin{prints}
+a ##
+b #
+e #######
+h ####
+l ####
+o #
+r #
+s ########
+t #
+y #
+\end{prints}
+
+|[0; 26]| makes an array of 26 zeros. Its items have the numbers 0 to 25, and |counts[3]| is the one with the number 3, the fourth.
+
+To find the counter for a letter we need a number from the letter. Every character has one, its code in the Unicode standard, and |int(c)| gives it. The small letters have successive codes, so |int(c) - int('a')| is 0 for |'a'|, 1 for |'b'| and 25 for |'z'|. The way back is |char|, which makes a character from a code. Converting a value always looks like this in Nili: the name of the wanted type, used like a function.\index{conversion}
+
+The bars are built in a |String|, a text that can grow, which a later section explains.
+
+What if a program asks for |counts[26]|, which doesn't exist? In some languages it gets whatever lies in memory behind the array. In Nili
+the program stops:
+
+%% exit 101
+\begin{program}
+func main() {
+    mut digits = [0; 10];
+    for d in 0..=10 {
+        digits[d] = 1;
+    }
+    print("done");
+}
+\end{program}
+\begin{prints}
+panic at main.nili:4:15: index 10 out of bounds for length 10
+\end{prints}
+
+This is called a \emph{panic}.\index{panic} A panic means there is a mistake in the program, and says where. Arithmetic is
+treated the same way: if a sum does not fit in its type, or something is divided by zero, the program stops there, and
+does not go on with a wrong number.
+
+\begin{exercise}{histogram}
+With a long text, the bars will not fit on the screen. Change the program so that the longest has 40 characters, and the others are in proportion.
+\end{exercise}
+
+\section{Functions}
+
+So far everything happened in |main|. That doesn't work for long. A function of one's own gives a name to a step of the work, and from then on one can use the name and forget the step.
+
+Here is one that adds up the decimal digits of a number, and a |main| that uses it for an old trick: a number is divisible by 9 exactly if the sum of its digits is.
+
+\begin{program}
+func main() {
+    for n in [1905, 1908, 271828] {
+        print(n, digit_sum(n), digit_sum(n) % 9 == 0, n % 9 == 0);
+    }
+}
+
+// the sum of the decimal digits of number, which must not be negative
+func digit_sum(number: int) -> int {
+    mut rest = number;
+    mut sum = 0;
+    while rest > 0 {
+        sum += rest % 10;
+        rest /= 10;
+    }
+    return sum;
+}
+\end{program}
+\begin{prints}
+1905 15 false false
+1908 18 true true
+271828 28 false false
+\end{prints}
+
+The operator |%| gives the remainder of a division. |rest % 10| is therefore the last digit of |rest|, and |rest /= 10| drops it. When nothing is left, all digits have been added.
+
+A function definition has this form:\index{function!definition}
+
+\begin{plain}
+func name(parameter: type, parameter: type) -> result type {
+    statements
+}
+\end{plain}
+
+Here the types have to be written. Inside a function the compiler can work most of them out, but the first line of a
+function is a promise to everyone who calls it, and promises should be written down. A function that gives nothing
+back, like |main|, leaves out the arrow and the type.
+
+The |return| statement ends the function and gives its value to the caller. A function that has a result type must
+return something on every path. The compiler checks it:
+
+%% error
+\begin{program}
+func sign(x: int) -> int {
+    if x > 0 {
+        return 1;
+    } else if x < 0 {
+        return -1;
+    }
+}
+
+func main() {
+    print(sign(5));
+}
+\end{program}
+\begin{prints}
+main.nili:1:6: error: missing return in function 'sign'
+ 1 | func sign(x: int) -> int {
+   |      ^
+   = help: every path has to end in a return, a loop never counts as one
+\end{prints}
+
+The order of functions in a file doesn't matter; |main| can call |digit_sum| although it comes later.
+
+|digit_sum| has a variable |sum|, and |main| could have one as well without any confusion, since a variable is known only in the block where it was made. The parameter |number| can't be assigned to. That is why the function starts by making the variable |rest|, which it may wear down.
+
+\begin{exercise}{digitneg}
+|digit_sum| returns 0 for every negative number. Change it so that the sign is ignored.
+\end{exercise}
+
+\begin{exercise}{digitcount}
+Write a function that counts the digits of a number. How many has 0?
+\end{exercise}
+
+\section{Text}
+
+The type of |"hello"| is |str|, a piece of text that can be read and not changed. Text that a program builds up has the type
+|String|.\index{String@\texttt{String}}\index{str@\texttt{str}} A |String| starts out empty, or as a copy of a |str|, and grows:
+
+\begin{body}
+mut s = String.from("hello");
+s.push(", world");
+s.push_char('!');
+print(s, len(s));
+\end{body}
+\begin{prints}
+hello, world! 13
+\end{prints}
+
+Texts can be compared with |<| and |>|, which go by the alphabet. The following program uses that to find the line of its input that would come last in a dictionary:
+
+%% stdin nectarine
+%% stdin quince
+%% stdin medlar
+\begin{program}
+func main() {
+    mut last = String.new();
+
+    while let Some(line) = read_line() {
+        if line > last {
+            last = line;
+        }
+    }
+    print(last);
+}
+\end{program}
+\begin{prints}
+quince
+\end{prints}
+
+The line |last = line;| looks innocent, but there is a question in it. The characters of a |String| are kept in a piece of memory that was obtained for them. Do both names now stand for the same memory? Then something has to find out later when neither needs it any more. Or are the characters copied? Then a lot of copying goes on that nobody asked for. Nili does neither. The text
+\emph{moves}: it belongs to |last| now, and the name |line| is of no use any more. What belonged to |last| before belongs to nobody, and its memory is given back on the spot.
+
+This is called \emph{ownership}\index{ownership}, and Chapter 5 is about it. For now it is enough to know that each text and each list
+belongs to exactly one variable; that assigning it, or giving it to a function, hands it over; and that the compiler
+says so if you use something you no longer have:
+
+%% error
+\begin{program}
+func main() {
+    s = String.from("hello");
+    t = s;
+    print(s, t);
+}
+\end{program}
+\begin{prints}
+main.nili:4:11: error: use of moved value 's'
+ 4 |     print(s, t);
+   |           ^
+   = help: it was moved away before, give it a new value first or lend it with & where it moved
+\end{prints}
+
+Numbers, characters and booleans are not like this. They are simply copied, and you never need to think about it.
+
+\section{Lists}
+
+An array has a fixed number of items. When the number is not known in advance we use a |Vec|, a list that
+grows.\index{Vec@\texttt{Vec}} This program prints its input backwards, the last line first:
+
+%% stdin first
+%% stdin second
+%% stdin third
+\begin{program}
+// prints the lines of its input in reverse order
+
+func main() {
+    mut lines: Vec[String] = Vec.new();
+
+    while let Some(line) = read_line() {
+        lines.push(line);
+    }
+    mut i = len(lines);
+    while i > 0 {
+        i -= 1;
+        print(lines[i]);
+    }
+}
+\end{program}
+\begin{prints}
+third
+second
+first
+\end{prints}
+
+The type |Vec[String]| is a list of |String|s. It has to be written here, because |Vec.new()| alone doesn't say what will
+go in. The method |push| adds an item at the end; the line moves into the list, which owns it from then on.
+
+Lists are for looking through as well. A |for| over a list gives each item in turn:
+
+%% stdin 12 7 30
+%% stdin 5 1
+\begin{program}
+// adds up the numbers in its input
+
+func main() {
+    mut numbers: Vec[int] = Vec.new();
+
+    while let Some(line) = read_line() {
+        for word in line.words() {
+            match parse_int(word) {
+                Some(n) => { numbers.push(n); }
+                None => { print("not a number:", word); }
+            }
+        }
+    }
+    mut sum = 0;
+    for n in numbers {
+        sum += n;
+    }
+    print(len(numbers), "numbers, sum", sum);
+}
+\end{program}
+\begin{prints}
+5 numbers, sum 55
+\end{prints}
+
+The function |parse_int| turns text into a number, if the text is one. It gives an option for the same reason |read_line|
+does. This time we want to do something in both cases, so we use |match|,\index{match@\texttt{match}} which compares a value with several patterns and
+executes the statements of the one that fits. A |match| on an option must deal with both |Some| and |None|. Forget one, and
+the program does not compile.
+
+\section{Functions and Lending}
+
+A function that looks at a text should not take it away from its owner. Suppose we want to count the vowels in a
+line and print the line afterwards. If the parameter were a |String|, the call would move the text into the function, and
+it would be gone. Instead the function asks to have the text \emph{lent} to it, which is written with an |&|:
+
+%% stdin the cat sat on the mat
+\begin{program}
+func vowels(text: &String) -> int {
+    mut n = 0;
+    for c in text {
+        match c {
+            'a' | 'e' | 'i' | 'o' | 'u' => { n += 1; }
+            _ => {}
+        }
+    }
+    return n;
+}
+
+func main() {
+    while let Some(line) = read_line() {
+        n = vowels(&line);
+        print(n, line);
+    }
+}
+\end{program}
+\begin{prints}
+6 the cat sat on the mat
+\end{prints}
+
+The |&| appears in two places: in the parameter's type, where the function says that it only borrows, and in the call,
+where the caller agrees. A value lent with |&| can be looked at. One lent with |&mut| can also be changed:\index{reference}
+
+\begin{program}
+func double_all(numbers: &mut Vec[int]) {
+    for i in 0..len(numbers) {
+        numbers[i] *= 2;
+    }
+}
+
+func main() {
+    mut v = Vec.from([3, 1, 4]);
+    double_all(&mut v);
+    print(v[0], v[1], v[2]);
+}
+\end{program}
+\begin{prints}
+6 2 8
+\end{prints}
+
+Again both sides say so. Nobody who reads the call |double_all(&mut v)| will be surprised that |v| is different after it.
+The match in |vowels| shows two more things: a pattern can give several values separated by \Verb!|!, and |_| stands for
+everything else.
+
+Such a loan, a \emph{reference}, lasts for the call and no longer. It can't be put away in a variable or a list. That
+one restriction is what makes the rest of the language simple.
+
+\section{Structures}
+
+Things that belong together can be put together in a \emph{structure}.\index{structure} Here is one for a word and how often it has been
+seen:
+
+\begin{plain}
+struct Entry { word: String, count: int }
+\end{plain}
+
+\noindent and here is a program that uses it to print the words in its input with their counts, the most frequent
+first:
+
+%% stdin the cat and the hat
+%% stdin and the bat
+\begin{program}
+import std.vec;
+
+struct Entry { word: String, count: int }
+
+// adds one to the count of word, which may be new
+func add(entries: &mut Vec[Entry], word: str) {
+    for i in 0..len(entries) {
+        if entries[i].word == word {
+            entries[i].count += 1;
+            return;
+        }
+    }
+    entries.push(Entry { word: String.from(word), count: 1 });
+}
+
+func main() {
+    mut entries: Vec[Entry] = Vec.new();
+
+    while let Some(line) = read_line() {
+        for word in line.words() {
+            add(&mut entries, word);
+        }
+    }
+    vec.sort_by(&mut entries, func(a: &Entry, b: &Entry) -> bool {
+        return a.count > b.count;
+    });
+    for e in entries {
+        print(f"{e.count:4} {e.word}");
+    }
+}
+\end{program}
+\begin{prints}
+   3 the
+   2 and
+   1 cat
+   1 hat
+   1 bat
+\end{prints}
+
+A structure is made by naming it and giving every field a value, and its fields are reached with a dot.
+
+The line |import std.vec;| brings in part of the standard library, with functions for lists. One of them, |vec.sort_by|, sorts
+a list into any order you like. The order is given by a function that says whether |a| belongs before |b|. We could have
+defined it elsewhere and passed its name; here it is written right in the call, where it is used once and needs no
+name.
+
+Looking through the whole list for each word gets slow when there are many different words. A |Map| finds things by name
+without looking at all of them:\index{Map@\texttt{Map}}
+
+\begin{body}
+mut ages: Map[String, int] = Map.new();
+ages.insert(String.from("ada"), 36);
+ages.insert(String.from("alan"), 41);
+ages["ada"] += 1;
+print(ages["ada"], ages.contains("grace"), len(ages));
+\end{body}
+\begin{prints}
+37 false 2
+\end{prints}
+
+Chapter 8 returns to this program with a map.
+
+\begin{exercise}{wordsort}
+The program above prints words with the same count in the order in which they were first seen. Print them in alphabetical order instead.
+\end{exercise}
+
+\begin{exercise}{shortest}
+Write a program that prints the shortest line of its input. If there are several, print all of them.
+\end{exercise}
+
+\begin{exercise}{dedup}
+Write a program that leaves out a line if it has already occurred anywhere before.
+\end{exercise}
+
+\section{Where We Are}
+
+That was the tour. You have seen enough of Nili to write programs that people would use, and before you read on it is worth writing a few. The chapters that follow are easier to take in when you have run into the questions they answer.
+
+\begin{exercise}{balance}
+Write a program for a purse. It reads lines like |+250 salary| and |-12 lunch|, and prints after each what is in the purse. A line it can't understand gets a complaint and changes nothing.
+\end{exercise}
+
+\begin{exercise}{box}
+Write a program that prints its input in a frame made of the characters |+|, |-| and \Verb!|!. The frame should be just wide enough for the longest line.
+\end{exercise}
+
+\begin{exercise}{columns}
+Write a program that reads a list of words and prints them in as many columns as fit into 60 characters, the way |ls| shows files.
+\end{exercise}
