@@ -19,6 +19,50 @@ A whole function can be marked instead, |ikwid func|. Its body is one big |ikwid
 
 The purpose is to make such places few, small, and easy to find. When a program misbehaves in a way that should be impossible, search for |ikwid|. A good habit is to wrap each dangerous operation in a small function which can't be misused, and to use only that function in the rest of the program.
 
+\section{What a Program Can Reach}
+
+|ikwid| marks one kind of power a program has. There are others: reading and writing files, talking to other machines, starting other programs. Before running a program written by somebody else, or by a coding assistant, it is good to know which of these it uses. |nili caps| says so, without running it:\index{caps@\texttt{nili caps}}
+
+\begin{plain}
+import std.http;
+import std.os;
+
+func save(url: str, path: str) -> Result[int, String] {
+    headers: Vec[String] = Vec.new();
+    r = http.get(url, &headers)?;
+    return write_file(path, r.body);
+}
+
+func main() -> int {
+    if let Err(e) = save(arg(1), arg(2)) {
+        os.eprint(e);
+        return 1;
+    }
+    return 0;
+}
+\end{plain}
+
+\begin{plain}
+$ nili caps fetch.nili
+fetch.nili reaches outside the program through
+  network      main -> save -> http.get, fetch.nili:6:14
+  files        main -> save -> write_file, fetch.nili:7:12
+and no programs, environment, unchecked
+\end{plain}
+
+There are five things it looks for: |files|, |network|, |programs| (|os.run| and |os.shell|), |environment| (|os.env|), and |unchecked|, which is |ikwid| code and can do anything at all. For each one it shows a chain of calls from |main| to the place where it happens, so the reason is never a mystery. With |--deny| it becomes a test:
+
+\begin{plain}
+$ nili caps --deny network fetch.nili
+fetch.nili reaches outside the program through
+  network      main -> save -> http.get, fetch.nili:6:14  DENIED
+  files        main -> save -> write_file, fetch.nili:7:12
+and no programs, environment, unchecked
+1 of them denied
+\end{plain}
+
+The exit code is then 1, so a script can refuse to build a program that reaches further than it should. The answer is about what the code can do, not about what one run does: a function that is only called when an option is given still counts. And a function passed around as a value counts as called wherever such values are called, since the compiler can't always tell which one it is.
+
 \section{Calling C}
 
 A function from C is declared with |extern func|:\index{extern func@\texttt{extern func}}\index{C, calling}

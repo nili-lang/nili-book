@@ -716,3 +716,73 @@ Write a function that shuffles a list so that every order is equally likely. The
 \begin{exercise}{guess}
 Write the game in which the computer thinks of a number from 1 to 100 and answers guesses with ``higher'' or ``lower''. Then write the program that plays it.
 \end{exercise}
+
+\section{Doing Several Things at Once}
+
+A computer today has several cores, and a program that uses one of them leaves the rest idle. |std.thread| spreads work over all of them. The simplest way is |thread.map(n, f)|, which works out |f(0)| up to |f(n - 1)| at the same time on different cores and gives back the results in order:\index{thread@\texttt{std.thread}}\index{threads}
+
+\begin{program}
+import std.thread;
+
+// how many primes there are from start up to end, the slow way
+func count_primes(start: int, end: int) -> int {
+    mut count = 0;
+    for n in start..end {
+        mut prime = n > 1;
+        mut d = 2;
+        while d * d <= n && prime {
+            if n % d == 0 {
+                prime = false;
+            }
+            d += 1;
+        }
+        if prime {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+func main() {
+    parts = thread.map(8, func(i: int) -> int {
+        return count_primes(i * 25000, (i + 1) * 25000);
+    });
+    mut total = 0;
+    for p in parts {
+        total += p;
+    }
+    print(total, "primes below 200000");
+}
+\end{program}
+\begin{prints}
+17984 primes below 200000
+\end{prints}
+
+Each of the eight parts counts a range of its own, and |main| adds up the eight counts when all are done. On a machine with eight cores this takes about an eighth of the time. The parts don't take equally long, since the large numbers cost more, so it is better to cut the work into more parts than there are cores.
+
+|thread.each(n, f)| does the same for a function that returns nothing, |thread.both(a, b)| runs two functions side by side, and |thread.cores()| says how many cores there are.
+
+The danger with threads is two of them changing the same variable at once. In C that is allowed, and the result depends on which thread happened to come first, so the program works a thousand times and fails the next. Nili doesn't let such a program be built:
+
+%% error
+\begin{program}
+import std.thread;
+
+func main() {
+    mut total = 0;
+    thread.each(4, func(i: int) { total += i; });
+    print(total);
+}
+\end{program}
+\begin{prints}
+main.nili:5:35: error: this changes 'total', but thread.each runs the function on several threads at once
+ 5 |     thread.each(4, func(i: int) { total += i; });
+   |                                   ^
+   = help: give back what each one works out with thread.map instead, and put it together after
+\end{prints}
+
+The function may read what is around it, but not change it, and it may not change a global variable either, not even through a function it calls. Each side of |thread.both| may change its own variables, as long as the other side doesn't use them. That is enough for most work: each part computes something from what it reads, and the results are put together afterwards, as above. Lines that two threads print at the same time come out whole, though in no particular order.
+
+\begin{exercise}{threadwords}
+Count the words in each of the files named on the command line, one file per thread, and print the counts in the order of the arguments.
+\end{exercise}

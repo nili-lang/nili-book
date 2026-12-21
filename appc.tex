@@ -1512,6 +1512,41 @@ func main() {
 7
 \end{prints}
 
+\solution{threadwords}
+Each file is read and counted on a thread of its own. |thread.map| keeps the order of the arguments, whichever thread finishes first, and a file that can't be read gives |-1|.
+
+%% write a.txt one two three
+%% write b.txt four
+%% args a.txt b.txt missing.txt
+\begin{program}
+import std.thread;
+
+func words_in(path: String) -> int {
+    match read_file(path) {
+        Ok(text) => {
+            return len(text.words());
+        }
+        Err(e) => {
+            return -1;
+        }
+    }
+}
+
+func main() {
+    counts = thread.map(arg_count() - 1, func(i: int) -> int {
+        return words_in(arg(i + 1));
+    });
+    for i in 0..len(counts) {
+        print(arg(i + 1), counts[i]);
+    }
+}
+\end{program}
+\begin{prints}
+a.txt 3
+b.txt 1
+missing.txt -1
+\end{prints}
+
 \section*{Chapter 9}
 
 \solution{cstrings}

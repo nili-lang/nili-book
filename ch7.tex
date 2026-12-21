@@ -305,6 +305,37 @@ empty lists are normal, it should return an |Option[int]|.
 Change |average| to return an option.
 \end{exercise}
 
+\section{Panics That Depend on Input}
+
+Some panics only happen with one particular input, and the input is gone by the time somebody looks. This program prints the average length of the lines it reads:\index{record@\texttt{NILI\_RECORD}}\index{replay@\texttt{nili replay}}
+
+\begin{plain}
+// the average length of the lines on the standard input
+func main() {
+    mut total = 0;
+    mut count = 0;
+    while let Some(line) = read_line() {
+        total += len(line);
+        count += 1;
+    }
+    print(total / count);
+}
+\end{plain}
+
+It works until it is given nothing at all. If it runs with |NILI_RECORD| set to a file name, it keeps what it reads, and when it panics it writes all of it into that file:
+
+\begin{plain}
+$ NILI_RECORD=crash.rec ./stats < /dev/null
+panic at stats.nili:9:17: division by zero
+the inputs are in crash.rec, nili replay crash.rec <file> runs the program on them again
+$ nili replay crash.rec stats.nili
+panic at stats.nili:9:17: division by zero
+\end{plain}
+
+|nili replay| builds the program again and runs it on the recording. Everything that came from outside comes from the file instead: the arguments, the standard input, the files it read, the environment, the clock, and what |os.run| and |os.shell| gave back. So the panic happens again, in the same place, even on another machine where the files no longer exist. Fix the program, replay, and see that the panic is gone. Seeding |std.random| from the clock is covered too, since the clock is recorded.
+
+A recording is only written when the program panics. A program that ends normally leaves nothing behind.
+
 \section{Errors at the Top}
 
 At some point an error has to be reported, usually in |main|. A command should write its complaints to the standard error output, so that they don't mix with its results, and should end with an exit code that isn't 0:\index{standard error}
@@ -397,3 +428,73 @@ A file with a |main| can hold tests too. |nili test| puts its own |main| in, and
 \begin{exercise}{testfirst}
 Write the tests for a function |roman(n: int) -> String|, which writes a number in Roman numerals, before writing the function. Which numbers must the tests try?
 \end{exercise}
+
+\section{Warnings}
+
+Some mistakes don't stop a program from working, but they are mistakes all the same. The compiler warns about three of them:\index{warning}
+
+\begin{plain}
+func area(width: int, height: int) -> int {
+    mut result = width * height;
+    border = 2;
+    return result;
+    print("done");
+}
+\end{plain}
+
+\begin{plain}
+w.nili:2:9: warning: 'result' is never changed, it does not need mut
+ 2 |     mut result = width * height;
+   |         ^
+   = help: remove the mut
+w.nili:3:5: warning: unused variable 'border'
+ 3 |     border = 2;
+   |     ^
+   = help: remove it, or name it _border to keep it
+w.nili:5:5: warning: unreachable code
+ 5 |     print("done");
+   |     ^
+\end{plain}
+
+A variable that is never used is often a sign that the wrong one is used somewhere else. A |mut| that is not needed tells the reader to watch for changes that never come. And code after a |return| never runs, which is rarely what was meant. Warnings don't stop the build, but a program is not finished while it has them. A name that starts with an underscore is never called unused.
+
+\section{Watching a Program Run}
+
+When reading the program doesn't show what is wrong, it helps to watch it run. Built with |-g|, a program carries a map from its machine code back to the lines of the source, and a debugger like |gdb| or |lldb| can stop it at a line, show how it got there, and print its variables. Take Euclid's algorithm for the greatest common divisor, in |gcd.nili|:\index{debugger}\index{g@\texttt{-g}}
+
+\begin{program}
+func gcd(a: int, b: int) -> int {
+    if b == 0 {
+        return a;
+    }
+    return gcd(b, a % b);
+}
+
+func main() {
+    print(gcd(1071, 462));
+}
+\end{program}
+\begin{prints}
+21
+\end{prints}
+
+\begin{plain}
+$ nili build gcd.nili -o gcd -g -O0
+$ gdb ./gcd
+(gdb) break gcd.nili:3
+(gdb) run
+Breakpoint 1, nili.gcd () at gcd.nili:3
+3               return a;
+(gdb) backtrace
+#0  nili.gcd () at gcd.nili:3
+#1  nili.gcd () at gcd.nili:5
+#2  nili.gcd () at gcd.nili:5
+#3  nili.gcd () at gcd.nili:5
+#4  nili.main () at gcd.nili:9
+(gdb) print a
+$1 = 21
+\end{plain}
+
+Here |gcd| has called itself three times before it reaches the line with the breakpoint. |next| goes on to the next line, |step| into a call, |continue| to the next breakpoint. The functions of a Nili program have |nili.| in front of their names in the debugger. Numbers, |bool| and |char| can be printed, but not yet strings and structures. Use |-O0| for this: the optimizer moves code around and keeps variables in registers, and then the lines and variables no longer match what the debugger shows.
+
+A debugger is not the first tool to reach for. A |print| in the right place, or a test that pins the mistake down, is often quicker, and stays useful after the bug is fixed.
