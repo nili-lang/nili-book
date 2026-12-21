@@ -552,3 +552,27 @@ The modules of the standard library are imported as |std.vec|, |std.math| and so
 \begin{exercise}{calcmodules}
 Divide the calculator into three files: one that cuts a line into numbers and operators, one that calculates, and the main file. Which functions have to be public?
 \end{exercise}
+
+\section{Packages}
+
+A module that someone else wrote comes as a \emph{package}: a git repository with |.nili| files in it. The packages a program uses are listed in a file named |nili.pkg| next to its main file, one line each, with a name, the address of the repository, and a tag:\index{package}\index{nili.pkg@\texttt{nili.pkg}}
+
+\begin{plain}
+# what this program uses
+greet https://github.com/someone/greet v1.2.0
+\end{plain}
+
+|nili get| fetches them, and the program can then import |greet.greet| for the file |greet.nili| at the top of that repository, or |greet.util.words| for one further down.\index{get@\texttt{nili get}} Inside a package, imports mean files of the same package. Before the first |nili get|, building says what is missing:
+
+\begin{plain}
+$ nili run main.nili
+package greet v1.2.0 is not fetched yet, run nili get
+$ nili get
+greet v1.2.0 3f2c9a1e...
+$ nili run main.nili
+hello, nili
+\end{plain}
+
+|nili get| also writes the commit that each tag stood for into |nili.lock|. A tag in git can be moved to another commit, by mistake or with bad intent, and then the code that a program builds with would change behind its back. When it finds a tag that has moved, |nili get| stops and says so, and the new code never gets used. Keep |nili.lock| with the program, in the same repository.
+
+Packages are kept once for all programs, in the cache directory of the user. A package that needs another package has to have that one listed in the |nili.pkg| of the program as well.

@@ -384,6 +384,8 @@ A panic writes |panic at file:line:column: message| to the standard error output
 \item a result of |main| outside 0 to 255.
 \end{itemize}
 
+When the environment variable |NILI_RECORD| names a file, the program keeps its arguments, standard input, the files it reads, the environment variables it asks for, the clock, and the results of |os.run| and |os.shell|, and writes them into that file when it panics. |nili replay file program.nili| runs the program again with all of these taken from the file.
+
 \section{ikwid}\index{ikwid@\texttt{ikwid}!rules}
 
 These are allowed only in an |ikwid| block or an |ikwid func|:

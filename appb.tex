@@ -247,6 +247,18 @@ coin() -> bool
 
 The first two are functions of the module and the others methods of a |Random|. Not for secrets.
 
+\section{\texttt{std.thread}}
+
+\begin{plain}
+map(n: int, f: &func(int) -> T) -> Vec[T]
+                             f(0) up to f(n - 1) at once, in order
+each(n: int, f: &func(int))  the same, for f that returns nothing
+both(a: &func(), b: &func()) a and b side by side
+cores() -> int               how many can run at once
+\end{plain}
+
+Each returns when all the work is done. The functions may read the variables around them but not change them, and may not change a global, not even through the functions they call; each side of |both| may change variables that the other side doesn't use. The compiler checks this. Lines printed by threads at the same time come out whole.
+
 \section{\texttt{std.c}}
 
 The C functions on which the modules above are built, such as |getenv| and |exit|, declared as |extern|. Calling them needs an |ikwid|.
@@ -265,7 +277,10 @@ nili lsp                               language server for editors
 nili mcp                               a server for coding agents
 nili docs                              a short guide to the language
 nili -l file.nili                      show the LLVM code
+nili caps [--deny list] file.nili      what outside it the program reaches
+nili get                               fetch the packages nili.pkg lists
+nili replay recording file.nili        run it on what NILI_RECORD kept
 nili --version
 \end{plain}
 
-|nili build| also takes |-O0| to |-O3|, where |-O2| is the default and |-O0| builds fastest, |-L| and |-l| for libraries, |.o| and |.a| files, and |--freestanding| with |--target| |x86_64|, |aarch64| or |riscv64|.
+|nili build| also takes |-O0| to |-O3|, where |-O2| is the default and |-O0| builds fastest, |-g| for a debugger, |-L| and |-l| for libraries, |.o| and |.a| files, and |--freestanding| with |--target| |x86_64|, |aarch64| or |riscv64|.
