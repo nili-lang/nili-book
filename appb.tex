@@ -7,7 +7,7 @@ The first two sections describe what is there without an import, and the others 
 \begin{plain}
 print(values, ...)
 \end{plain}
-Writes the values, separated by blanks, and a newline. Takes any number of basic values and values with |Show|.
+Writes the values, separated by blanks, and a newline. Structures, enums and collections are shown as they are written in a program, or by their |Show|.
 
 \begin{plain}
 read_line() -> Option[String]
@@ -57,6 +57,11 @@ Integer arithmetic that drops the bits that don't fit.
 panic(message: str)
 \end{plain}
 Stops the program.
+
+\begin{plain}
+assert(condition: bool)   assert(condition: bool, message: str)
+\end{plain}
+A panic if the condition is false. If it is a comparison, the panic shows both sides. The message is only made when it is needed.
 
 \begin{plain}
 size_of(T) -> uint
@@ -163,9 +168,13 @@ join(parts: &Vec[String], sep: str) -> String
 repeat(text: str, n: int) -> String
 pad_left(text: str, width: int) -> String
 pad_right(text: str, width: int) -> String
+lines(text: str) -> Vec[String]
+from_bytes(bytes: &Vec[u8]) -> Result[String, String]
+to_hex(bytes: &Vec[u8]) -> String
+from_hex(text: str) -> Result[Vec[u8], String]
 \end{plain}
 
-The width is in characters, and text that is longer already is left as it is.
+The width is in characters, and text that is longer already is left as it is. |lines| takes the ends of the lines off. |from_bytes| gives an |Err| if the bytes are not UTF-8, |from_hex| if the text is not hexadecimal.
 
 \section{\texttt{std.math}}
 
@@ -188,6 +197,13 @@ Where no type is given it is |float|, and so is the result. Angles are in radian
 eprint(text: str)                  a line on the standard error output
 exit(code: int)                    ends the program at once
 env(name: str) -> Option[String]   a variable of the environment
+env_or(name: str, fallback: str) -> String
+remove_file(path: str) -> Result[bool, String]
+temp_dir() -> String               where files for a short time go
+path_join(base: str, part: str) -> String
+path_dir(path: str) -> String      without the last part
+path_base(path: str) -> String     only the last part
+path_ext(path: str) -> String      from the last dot on, like .txt
 shell(command: str) -> int         runs a command, its exit code
 run(program: str, args: &Vec[String], input: str) -> Result[Output, String]
                                    runs a program, no shell between
@@ -270,14 +286,20 @@ nili run file.nili arguments           build and run
 nili build file.nili -o program        build
 nili check file.nili                   only check, -c does the same
 nili check --json file.nili            the errors as JSON
-nili test [--json] file.nili           run its test_ functions
+nili test [--json] file.nili [name]    run its test_ functions
+nili info file.nili 12:5               the type of what is at that place
+nili outline file.nili                 its declarations
 nili fmt files                         lay out source files
 nili fmt --check files                 only say which would change
 nili lsp                               language server for editors
 nili mcp                               a server for coding agents
-nili docs                              a short guide to the language
+nili docs [std.name]                   a short guide, or one module
+nili new name                          a new project
+nili skill                             a guide for coding agents
 nili -l file.nili                      show the LLVM code
 nili caps [--deny list] file.nili      what outside it the program reaches
+nili search [word]                     look through the list of packages
+nili add name                          put a package into nili.pkg
 nili get                               fetch the packages nili.pkg lists
 nili replay recording file.nili        run it on what NILI_RECORD kept
 nili --version

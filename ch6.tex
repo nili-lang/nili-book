@@ -700,6 +700,26 @@ A trait is not a type. A |Vec| can't hold a mixture of ``anything that is a |Sha
 
 Four traits are known to the compiler, and tie your types to its operators and statements.
 
+Much works without them. |print| and f strings show a structure, an enum or a list the way it would be written in a program, which is all one needs while looking for a mistake:
+
+\begin{program}
+struct Date { year: int, month: int, day: int }
+
+enum When { Never, On(Date) }
+
+func main() {
+    moon = Date { year: 1969, month: 7, day: 20 };
+    print(moon);
+    print(When.Never, When.On(moon), Vec.from([1, 2, 3]));
+}
+\end{program}
+\begin{prints}
+Date { year: 1969, month: 7, day: 20 }
+Never On(Date { year: 1969, month: 7, day: 20 }) [1, 2, 3]
+\end{prints}
+
+For the people who use the program, a date should look like a date. That is what the traits are for.
+
 |Show| is for printing, |Ord| for |<| and its relatives, |Eq| for |==|:\index{Show@\texttt{Show}}\index{Ord@\texttt{Ord}}\index{Eq@\texttt{Eq}}
 
 \begin{program}

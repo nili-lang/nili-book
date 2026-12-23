@@ -23,8 +23,6 @@ python3 check.py path/to/nili
 python3 check.py path/to/nili ch5.tex
 ```
 
-The examples need Nili 0.4.0 or newer, and the kernel in chapter 9 also needs `ld.lld` and `qemu-system-aarch64`.
-Threads, packages, recordings, warnings, `-g` and `nili caps` need a Nili built from the main branch until the
-next release.
+The examples need Nili 0.6.0 or newer, and the kernel in chapter 9 also needs `ld.lld` and `qemu-system-aarch64`.
 
 Found a mistake? Open an issue.

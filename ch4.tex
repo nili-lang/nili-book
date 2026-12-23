@@ -576,3 +576,16 @@ hello, nili
 |nili get| also writes the commit that each tag stood for into |nili.lock|. A tag in git can be moved to another commit, by mistake or with bad intent, and then the code that a program builds with would change behind its back. When it finds a tag that has moved, |nili get| stops and says so, and the new code never gets used. Keep |nili.lock| with the program, in the same repository.
 
 Packages are kept once for all programs, in the cache directory of the user. A package that needs another package has to have that one listed in the |nili.pkg| of the program as well.
+
+Most of the time nobody writes these lines by hand. There is a public list of packages, at |github.com/nili-lang/packages|. |nili search| looks through it, and |nili add| puts a package from it into |nili.pkg| and fetches it, together with the packages that it needs:\index{add@\texttt{nili add}}\index{search@\texttt{nili search}}
+
+\begin{plain}
+$ nili search greet
+greet  Says hello in many ways
+$ nili add greet
+greet v1.2.0 3f2c9a1e...
+\end{plain}
+
+It takes the newest version, the highest tag of the form |v1.2.0|. The same command later brings the package up to date, and |nili add greet@v1.1.0| goes back to an older one. A package that isn't on the list is added by its address. If anything goes wrong, |nili.pkg| and |nili.lock| stay as they were. To put a package of your own on the list, give it a version tag and send a pull request with one line.
+
+Someone else's code can do whatever yours can. Chapter 9 shows how to find out what that is.

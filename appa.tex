@@ -81,7 +81,7 @@ A |str| is a read only view of UTF-8 text. It owns nothing, can be copied, and i
 These types \emph{own memory}, and so does every structure, enum or array that contains such a type. All other types are \emph{plain}. Section \ref{ref:own} has the rules.
 
 \subsection{Arrays and Slices}
-|[T; n]| is an array of |n| items, and |n| is an integer literal. A |[]T| is a view of consecutive items that belong to an array. A slice doesn't own its items and can't change them.
+|[T; n]| is an array of |n| items, and |n| is an integer literal. A |[]T| is a view of consecutive items that belong to an array. A slice doesn't own its items and can't change them. It is lent like a reference: it can be passed to a function or gone through by a |for|, but not stored or returned.
 
 \subsection{Function Types}
 A value of type |func(A, B) -> C| is a function with these parameters and this result. Such values can be copied, stored, compared with |==|, and called. Generic functions, extern functions and builtins can't be used as values.
@@ -185,7 +185,7 @@ Ord    func cmp(&self, other: &Self) -> int
 Iter   func next(mut self) -> Option[T]
 \end{plain}
 
-|Show| is used by |print|, |to_string| and f strings, |Eq| by |==| and |!=|, |Ord| by |<|, |<=|, |>| and |>=|, and |Iter| by |for|. The result of |cmp| is below zero if |self| comes first, above if |other| does, and else zero. Numbers, |char| and text have the first three, and |bool| has |Show| and |Eq|.
+|Show| is used by |print|, |to_string| and f strings. Without it, they show a value as it is written in a program. A value that holds a raw pointer or a function can't be shown. |Eq| is used by |==| and |!=|, |Ord| by |<|, |<=|, |>| and |>=|, and |Iter| by |for|. The result of |cmp| is below zero if |self| comes first, above if |other| does, and else zero. Numbers, |char| and text have the first three, and |bool| has |Show| and |Eq|.
 
 \subsection{Modules}
 
@@ -203,7 +203,7 @@ From outside, only declarations marked |pub| can be used, as |module.name|. Impo
 \item Every value of a type that owns memory has one owner: a variable, or the value or collection that contains it. Values of plain types are copied.
 \item Assigning such a value, passing it to a parameter of type |T|, returning it, and storing it in something \emph{move} it to a new owner. The variable it came from can't be used again until it gets a new value.
 \item After an |if| or |match|, a variable counts as moved if any branch that reaches the end has moved it. A variable from outside a loop can't be moved in its body, unless it gets a new value there as well.
-\item Moving a field of a variable moves the whole variable, and the other fields are freed at that point. Nothing can be moved out of an item, a box, a map, a global, or a reference.
+\item Moving a field of a variable moves only that field. The others can still be used, but the variable as a whole can't, until the field gets a new value. Nothing can be moved out of an item, a box, a map, a global, or a reference.
 \item When a variable goes out of scope, what it still owns is freed, in the reverse order of the declarations. An assignment frees what the variable owned before. A value nobody takes is freed at the end of the statement.
 \end{enumerate}
 
@@ -272,7 +272,7 @@ A function without a name can use everything visible around it. If it uses local
 \subsection{Items, Slices, Fields}
 |a[i]| is an item of an array, slice or |Vec|, with |i| an |int| or |uint|, and a panic if it is out of range. For a |Map|, |m[k]| is the value for the key, and a panic if there is none. Text has no items.
 
-|a[i..j]| is a slice of an array or slice, from |i| up to but not including |j|. Either end can be left out. |Vec|s can't be sliced.
+|a[i..j]| is a slice of an array or slice, from |i| up to but not including |j|. Either end can be left out. |Vec|s can't be sliced, nor can an array in a |Box|, |Vec| or |Map|.
 
 |a.name| is a field, also if |a| is a reference or box.
 
@@ -288,7 +288,7 @@ There is no |+| for text. Use an f string or |push|.
 |&|, \Verb!|!, |^|, |<<| and |>>| take two integers of the same type. |~x|, and |!x| for an integer, turn all bits around. |>>| keeps the sign of a signed integer. Shifting by a negative number, or by the width of the type or more, is a panic.
 
 \subsection{Comparison}
-|==| and |!=| work on numbers, |bool|, |char|, text, raw pointers, functions, enums whose variants have no data, and structures and arrays of all these, which are equal if all parts are. Other types need an |Eq|. |<|, |<=|, |>| and |>=| work on numbers, |char| and text, and on types with |Ord|. Text is ordered by the codes of its characters. |String| and |str| can be mixed. All give a |bool|.
+|==| and |!=| work on numbers, |bool|, |char|, text, raw pointers, functions, and structures, enums, arrays, |Vec|s and |Box|es of all these, which are equal if all parts are. Two enum values are equal if they are the same variant with equal values. A |Map| can't be compared. An |Eq| takes the place of this. |<|, |<=|, |>| and |>=| work on numbers, |char| and text, and on types with |Ord|. Text is ordered by the codes of its characters. |String| and |str| can be mixed. All give a |bool|.
 
 \subsection{Logic}
 |&&| and \Verb!||! take |bool|s. The right side is evaluated only if the left doesn't decide. |!| negates.
@@ -376,12 +376,13 @@ In the block, it is an error to do what needs |ikwid|, to call a |&func| paramet
 A panic writes |panic at file:line:column: message| to the standard error output and ends the program with the exit code 101. Nothing is freed and no |defer| runs. The causes are
 
 \begin{itemize}
-\item |panic(message)|,
+\item |panic(message)|, and an |assert| that is false,
 \item integer overflow, division by zero, and a shift that is too wide,
 \item an index, slice or map key that doesn't exist,
 \item |unwrap()| on |None| or |Err|,
 \item a conversion to a |char| or enum value that doesn't exist,
-\item a result of |main| outside 0 to 255.
+\item a result of |main| outside 0 to 255,
+\item no memory left.
 \end{itemize}
 
 When the environment variable |NILI_RECORD| names a file, the program keeps its arguments, standard input, the files it reads, the environment variables it asks for, the clock, and the results of |os.run| and |os.shell|, and writes them into that file when it panics. |nili replay file program.nili| runs the program again with all of these taken from the file.

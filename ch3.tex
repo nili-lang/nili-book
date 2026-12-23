@@ -72,7 +72,7 @@ func main() {
 -1
 \end{prints}
 
-The type |[]int| is a \emph{slice}\index{slice}, a view of some |int|s that belong to someone else. |primes[..]| makes one of the whole array.
+The type |[]int| is a \emph{slice}\index{slice}, a view of some |int|s that belong to someone else. |primes[..]| makes one of the whole array. A slice is made where it is needed, in the call or after the |in| of a |for|, and can't be kept in a variable. Chapter 5 says why.
 
 In each round there are three possibilities. The middle item is too small, and then so is everything before it. It is too large, and then so is everything after. Or we have found it.
 

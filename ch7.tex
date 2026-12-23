@@ -294,7 +294,7 @@ func main() {
 panic at main.nili:6:16: division by zero
 \end{prints}
 
-These cause a panic: an overflow, a division by zero, an index or slice outside its list, a key that isn't in a map, |unwrap| on nothing, a conversion to a |char| or enum that has no such value, and |panic("...")| in the program itself.
+These cause a panic: an overflow, a division by zero, an index or slice outside its list, a key that isn't in a map, |unwrap| on nothing, a conversion to a |char| or enum that has no such value, and |panic("...")| or an |assert| that is false in the program itself.
 
 A panic can't be caught. It would be wrong to go on: something has just proved to be different from what the program assumed, and nobody knows what else is. It is far better to stop at the first sign than to write wrong numbers into a file for a year. In C, the same mistakes often don't stop the program, and that is worse.
 
@@ -390,40 +390,38 @@ func median(a: int, b: int, c: int) -> int {
 }
 
 func test_all_equal() {
-    if median(5, 5, 5) != 5 {
-        panic("5, 5, 5");
-    }
+    assert(median(5, 5, 5) == 5);
 }
 
 func test_every_order() {
     orders = [[1, 2, 3], [1, 3, 2], [2, 1, 3],
               [2, 3, 1], [3, 1, 2], [3, 2, 1]];
     for o in orders {
-        got = median(o[0], o[1], o[2]);
-        if got != 2 {
-            panic(f"{o[0]}, {o[1]}, {o[2]} gave {got}");
-        }
+        assert(median(o[0], o[1], o[2]) == 2, f"{o}");
     }
 }
 \end{plain}
 
-|nili test| builds the file and runs each test as a program of its own, so one that panics doesn't take the others with it:
+|assert| panics when what it is given is false.\index{assert@\texttt{assert}} |nili test| builds the file and runs each test as a program of its own, so one that panics doesn't take the others with it:
 
 \begin{plain}
 $ nili test median.nili
 ok   test_all_equal
 FAIL test_every_order
-    panic at median.nili:18:13: 1, 2, 3 gave 3
+    panic at median.nili:14:9: assert failed: median(o[0], o[1], o[2]) == 2
+      [1, 2, 3]
+      left:  3
+      right: 2
 1 passed, 1 failed
 \end{plain}
 
-The exit code is 1 when a test failed, so a script can stop there. The panic message is the place to say what went in and what came out; ``wrong'' alone helps nobody. Here the second test finds the mistake, which the first, with all three numbers equal, could never show. The correct version keeps the smaller of the larger two:
+The exit code is 1 when a test failed, so a script can stop there. When it is a comparison that failed, |assert| shows the value on each side. The second argument, which may be left out, is the place to say what went in. Here the second test finds the mistake, which the first, with all three numbers equal, could never show. The correct version keeps the smaller of the larger two:
 
 \begin{plain}
 return max(min(a, b), min(max(a, b), c));
 \end{plain}
 
-A file with a |main| can hold tests too. |nili test| puts its own |main| in, and the program's is kept under another name while the tests run. With |--json|, the results come out in a form that other programs can read; |nili check --json| does the same for the errors of the compiler.
+A file with a |main| can hold tests too, and |nili test| leaves the |main| alone. While working on one function it is enough to run its tests: |nili test median.nili equal| runs those with |equal| in their names. A test that takes longer than ten seconds is stopped and counts as failed. With |--json|, the results come out in a form that other programs can read; |nili check --json| does the same for the errors of the compiler.
 
 \begin{exercise}{testfirst}
 Write the tests for a function |roman(n: int) -> String|, which writes a number in Roman numerals, before writing the function. Which numbers must the tests try?
@@ -495,6 +493,6 @@ Breakpoint 1, nili.gcd () at gcd.nili:3
 $1 = 21
 \end{plain}
 
-Here |gcd| has called itself three times before it reaches the line with the breakpoint. |next| goes on to the next line, |step| into a call, |continue| to the next breakpoint. The functions of a Nili program have |nili.| in front of their names in the debugger. Numbers, |bool| and |char| can be printed, but not yet strings and structures. Use |-O0| for this: the optimizer moves code around and keeps variables in registers, and then the lines and variables no longer match what the debugger shows.
+Here |gcd| has called itself three times before it reaches the line with the breakpoint. |next| goes on to the next line, |step| into a call, |continue| to the next breakpoint. The functions of a Nili program have |nili.| in front of their names in the debugger. A structure is printed with its fields. A string is an address and a length, so |print *s.ptr@s.len| shows the text of |s|. Use |-O0| for this: the optimizer moves code around and keeps variables in registers, and then the lines and variables no longer match what the debugger shows.
 
 A debugger is not the first tool to reach for. A |print| in the right place, or a test that pins the mistake down, is often quicker, and stays useful after the bug is fixed.
