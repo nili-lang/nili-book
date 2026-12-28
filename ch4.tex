@@ -75,7 +75,7 @@ no ferry on sundays
 \end{prints}
 
 Two things are new. The words typed after a program's name on the command line are its \emph{arguments}.\index{command line arguments} The function |arg_count()| says how many there are, and |arg(i)| gives one
-as a |String|. The program's own name is |arg(0)|, so with one argument the count is 2.
+as a |String|. The program's own name is |arg(0)|, so with one argument the count is 2. To have them all in a list, without the name, there is |args()|.
 
 And |main| may return an |int|, the program's \emph{exit code}\index{exit code}. The shell can test it. By convention 0 means success. Here 1 says that nothing was
 found, and 2 that the program was used wrongly. An exit code is between 0 and 255.
@@ -115,6 +115,30 @@ about that, but here is the short version:
 \bottomrule
 \end{tabular}
 \end{center}
+
+\subsection{Defaults and Names}
+
+A parameter can have a default value, which is used when the caller leaves it out. And a caller can say by name which parameter an argument is for:\index{default value}\index{named argument}
+
+\begin{program}
+func banner(text: str, width: int = 24, mark: char = '-') -> String {
+    side = f"{mark}".repeat(max(0, (width - len(text)) / 2 - 1));
+    return f"{side} {text} {side}";
+}
+
+func main() {
+    print(banner("menu"));
+    print(banner("menu", 12));
+    print(banner("menu", mark: '*'));
+}
+\end{program}
+\begin{prints}
+--------- menu ---------
+--- menu ---
+********* menu *********
+\end{prints}
+
+Arguments with names come after those without. They are most useful for a |bool|, since nobody knows what |true| means in |connect(host, true)|, and everybody knows it in |connect(host, retry: true)|.
 
 \subsection{A Variable Number of Arguments}
 
@@ -174,7 +198,33 @@ func main() {
 The helper |text.split(",")| cuts a text at every comma and returns a |Vec[String]|. It makes the list and gives it away; whoever calls it becomes the owner. Since we don't give it a name, it is freed when the loop is
 over.
 
-To return two or more values, put them in an array if they have the same type, or better in a structure, where they have names.
+To return two or more values, put them in parentheses. That makes a \emph{tuple}, and |let| takes it apart again:\index{tuple}\index{let@\texttt{let}}
+
+\begin{program}
+// the smallest and the largest, in one walk
+func bounds(first: int, rest: ...int) -> (int, int) {
+    mut low = first;
+    mut high = first;
+    for x in rest {
+        low = min(low, x);
+        high = max(high, x);
+    }
+    return (low, high);
+}
+
+func main() {
+    let (low, high) = bounds(5, 9, 2, 7);
+    print(low, high);
+    both = bounds(4);
+    print(both, both.0 == both.1);
+}
+\end{program}
+\begin{prints}
+2 9
+(4, 4) true
+\end{prints}
+
+The parts can have different types, and are called |t.0|, |t.1| and so on. A tuple is right for two things that obviously belong together for a moment. If they stay together for longer, a structure is better, because there the parts have names.
 
 \section{A Calculator}
 
@@ -437,7 +487,7 @@ func main() {
 
 |each_line| knows how to go through the lines of a text, and knows nothing of counting. The closure knows how to count and nothing of lines. They are put together in one line of |main|.
 
-A closure does not copy the variables it uses. It works on the originals, so |count| and |longest| have their new values after the call. (The closure takes a |&String| and not a |str|, because a |String| is only lent by itself to a function the compiler can look into, and |action| may be any function.) That makes it a kind of reference, and it has the same limits: a closure can only be passed to a function, for a parameter of type |&func(...)|, and can't be kept.
+A closure does not copy the variables it uses. It works on the originals, so |count| and |longest| have their new values after the call. (The closure takes a |&String| and not a |str|, because a |String| is only lent by itself to a function the compiler can look into, and |action| may be any function.) That makes it a kind of reference, with a stricter limit: a closure can only be passed to a function, for a parameter of type |&func(...)|, and can't be kept.
 A parameter of that type also accepts a plain function, so a library should ask for |&func| unless it has to store what it gets.
 
 Here is the function at the heart of the last section's table again, improved by a closure. It prints a table for any function and any range:
@@ -553,31 +603,52 @@ The modules of the standard library are imported as |std.vec|, |std.math| and so
 Divide the calculator into three files: one that cuts a line into numbers and operators, one that calculates, and the main file. Which functions have to be public?
 \end{exercise}
 
-\section{Packages}
+\section{Projects}
 
-A module that someone else wrote comes as a \emph{package}: a git repository with |.nili| files in it. The packages a program uses are listed in a file named |nili.pkg| next to its main file, one line each, with a name, the address of the repository, and a tag:\index{package}\index{nili.pkg@\texttt{nili.pkg}}
+When a program has settled down to stay, give it a directory of its own with a |nili.toml|. |nili new| makes one, together with a first program and a test:\index{project}\index{new@\texttt{nili new}}\index{nili.toml@\texttt{nili.toml}}
 
 \begin{plain}
-# what this program uses
-greet https://github.com/someone/greet v1.2.0
+$ nili new dive
+$ cd dive
+$ nili run
 \end{plain}
 
-|nili get| fetches them, and the program can then import |greet.greet| for the file |greet.nili| at the top of that repository, or |greet.util.words| for one further down.\index{get@\texttt{nili get}} Inside a package, imports mean files of the same package. Before the first |nili get|, building says what is missing:
+\noindent The file says what the project is called, and later more:
 
 \begin{plain}
-$ nili run main.nili
+name = "dive"
+version = "1.0.0"
+main = "main.nili"
+link = ["-lm"]
+\end{plain}
+
+Everything in it can be left out. |main| is the file the program starts in, and |link| what has to be linked with it, which Chapter 9 needs. Anywhere inside the directory, |nili run|, |nili build|, |nili test| and |nili check| now work without the name of a file. The program is built as |build/dive|. To give arguments to it, put them after two dashes: |nili run -- fast 3|.
+
+\section{Packages}
+
+A module that someone else wrote comes as a \emph{package}: a git repository with |.nili| files in it. The packages a program uses are listed in its |nili.toml|, one on each line, with a name, the address of the repository, and a tag:\index{package}
+
+\begin{plain}
+[packages]
+greet = { url = "https://github.com/someone/greet", version = "v1.2.0" }
+\end{plain}
+
+|nili get| fetches them, and the program can then |import greet;| for the file |greet.nili| at the top of that repository, or |import greet.util.words;| for one further down.\index{get@\texttt{nili get}} Inside a package, imports mean files of the same package. Before the first |nili get|, building says what is missing:
+
+\begin{plain}
+$ nili run
 package greet v1.2.0 is not fetched yet, run nili get
 $ nili get
 greet v1.2.0 3f2c9a1e...
-$ nili run main.nili
+$ nili run
 hello, nili
 \end{plain}
 
 |nili get| also writes the commit that each tag stood for into |nili.lock|. A tag in git can be moved to another commit, by mistake or with bad intent, and then the code that a program builds with would change behind its back. When it finds a tag that has moved, |nili get| stops and says so, and the new code never gets used. Keep |nili.lock| with the program, in the same repository.
 
-Packages are kept once for all programs, in the cache directory of the user. A package that needs another package has to have that one listed in the |nili.pkg| of the program as well.
+Packages are kept once for all programs, in the cache directory of the user. A package that needs another package has to have that one listed in the |nili.toml| of the program as well.
 
-Most of the time nobody writes these lines by hand. There is a public list of packages, at |github.com/nili-lang/packages|. |nili search| looks through it, and |nili add| puts a package from it into |nili.pkg| and fetches it, together with the packages that it needs:\index{add@\texttt{nili add}}\index{search@\texttt{nili search}}
+Most of the time nobody writes these lines by hand. There is a public list of packages, at |github.com/nili-lang/packages|. |nili search| looks through it, and |nili add| puts a package from it into |nili.toml| and fetches it, together with the packages that it needs:\index{add@\texttt{nili add}}\index{search@\texttt{nili search}}
 
 \begin{plain}
 $ nili search greet
@@ -586,6 +657,42 @@ $ nili add greet
 greet v1.2.0 3f2c9a1e...
 \end{plain}
 
-It takes the newest version, the highest tag of the form |v1.2.0|. The same command later brings the package up to date, and |nili add greet@v1.1.0| goes back to an older one. A package that isn't on the list is added by its address. If anything goes wrong, |nili.pkg| and |nili.lock| stay as they were. To put a package of your own on the list, give it a version tag and send a pull request with one line.
+It takes the version that is on the list, which somebody has looked at. The same command later brings the package up to date, and |nili add greet@v1.1.0| goes back to an older one. A package that isn't on the list is added by its address, at its highest version tag. If anything goes wrong, |nili.toml| and |nili.lock| stay as they were. To put a package of your own on the list, give it a version tag and send a pull request with one small file. All of them can be looked through at |nili-lang.org/packages|.
 
 Someone else's code can do whatever yours can. Chapter 9 shows how to find out what that is.
+
+\section{Macros}
+
+Now and then a piece of program repeats and can't be made a function, because what changes from one place to the next is not a value. It may be a name, a type, or something to be assigned to. A \emph{macro} is a piece of program with holes. It is put in place, with the holes filled, before anything else is looked at:\index{macro@\texttt{macro}}
+
+\begin{program}
+macro swap(a, b) {
+    old = a;
+    a = b;
+    b = old;
+}
+
+macro id(Name) {
+    struct Name { n: int }
+    impl Name { func next(&self) -> Name { return Name { n: self.n + 1 }; } }
+}
+
+id!(UserId);
+id!(OrderId);
+
+func main() {
+    mut old = 1;
+    mut new = 2;
+    swap!(old, new);
+    print(old, new, UserId { n: 4 }.next(), OrderId { n: 9 }.next());
+}
+\end{program}
+\begin{prints}
+2 1 UserId { n: 5 } OrderId { n: 10 }
+\end{prints}
+
+A macro is called with an exclamation mark, so nobody takes it for a function. |id!| makes a whole type each time, with a method. Functions can't do that.
+
+The names a macro makes for itself are its own. |swap!| has a variable |old| and so has |main|, and they don't meet. An argument stands wherever its parameter is written, so one that is used twice is also worked out twice. Put it in a variable first when that matters.
+
+Use macros sparingly. A reader has to know what each one stands for, while a function can be trusted by its first line. If a function can do it, it should.

@@ -11,7 +11,7 @@ In the syntax, words in |typewriter| stand for themselves. \emph{Slanted} words 
 A source file is text in UTF-8. It is divided into \emph{tokens}: names, keywords, literals, operators and punctuation. Blanks, tabs and line ends separate tokens and are otherwise ignored.
 
 \subsection{Comments}
-The characters |//| start a comment, which ends with the line. There is no other form.
+The characters |//| start a comment, which ends with the line. |/*| starts one that ends with |*/|, and can contain others of its kind.
 
 \subsection{Names}
 A name is a sequence of letters, digits and underscores, and doesn't begin with a digit. Upper and lower case are different.\index{names}
@@ -26,7 +26,7 @@ if        in        int       match     pub       str       true
 ikwid     return    mut       struct    uint      while
 \end{plain}
 
-The words |align|, |asm|, |const|, |do|, |let|, |packed|, |self|, |Self|, |trait|, |type| and |undo| have a meaning only in certain places, and are ordinary names elsewhere. So are the names of the sized types and of the builtin types and functions.
+The words |align|, |asm|, |async|, |await|, |const|, |do|, |let|, |macro|, |packed|, |private|, |section|, |self|, |Self|, |step|, |trait|, |type|, |undo| and |union| have a meaning only in certain places, and are ordinary names elsewhere. So are the names of the sized types and of the builtin types and functions.
 
 \subsection{Literals}
 
@@ -36,7 +36,7 @@ The words |align|, |asm|, |const|, |do|, |let|, |packed|, |self|, |Self|, |trait
 
 \emph{Characters} stand in single quotes, and are one character or one escape sequence.
 
-\emph{Strings} stand in double quotes and have the type |str|.
+\emph{Strings} stand in double quotes and have the type |str|. After an |r| there are no escape sequences in them. Between two groups of three double quotes, a string can have several lines and contain quotes. If nothing follows the first group on its line, the text begins on the next. The blanks with which all lines and the closing group begin are left out, and so is the last line end before a closing group on a line of its own.
 
 The escape sequences are |\n|, |\t|, |\r|, |\0|, |\\|, |\'|, |\"|, \Verb!\xHH! with exactly two hexadecimal digits for a code up to |7f|, and \Verb!\u{H...}! with one to six.\index{escape sequence}
 
@@ -47,10 +47,10 @@ The escape sequences are |\n|, |\t|, |\r|, |\0|, |\\|, |\'|, |\"|, \Verb!\xHH! w
 A string literal with an |f| directly before it is an expression of type |String|.\index{f string} Each \Verb!{expression}! or \Verb!{expression:format}! in it is replaced by the text of the expression. |{{| and |}}| stand for single braces. An expression in an f string can contain further strings. The format is
 
 \begin{plain}
-[< > ^] [0] [width] [.precision] [x X b o]
+[< > ^] [+] [#] [0] [width] [.precision] [x X b o]
 \end{plain}
 
-The width is the least number of characters. A shorter value is padded with blanks, or with zeros after a |0|. Numbers are placed to the right and everything else to the left, unless |<| (left), |>| (right) or |^| (middle) says otherwise. The precision is the number of digits after the point, and is for floating point only. The letters select hexadecimal, binary and octal, and are for integers.
+The width is the least number of characters. A shorter value is padded with blanks, or with zeros after a |0|. Numbers are placed to the right and everything else to the left, unless |<| (left), |>| (right) or |^| (middle) says otherwise. The precision is the number of digits after the point, and is for floating point only. The letters select hexadecimal, binary and octal, and are for integers. |+| puts a sign in front of positive numbers too, and |#| the |0x|, |0b| or |0o|. Width and precision can be expressions in braces.
 
 \section{Types}
 
@@ -62,9 +62,11 @@ type:   int  uint  float  bool  char  str
         [type; integer]          array
         []type                   slice
         *type                    raw pointer
-        &type   &mut type        reference, only for parameters
+        (type, type-list)        tuple
+        &type   &mut type        reference, for parameters and results
         func(type-list opt)      function
         func(type-list opt) -> type
+        extern func(type-list opt) -> type    function for C
         name   module.name   name[type-list]
 \end{plain}
 
@@ -76,12 +78,14 @@ type:   int  uint  float  bool  char  str
 A |str| is a read only view of UTF-8 text. It owns nothing, can be copied, and is normally a literal or lent from a |String|.
 
 \subsection{Types That Own Memory}
-|String| is text that can grow. |Vec[T]| is a list that can grow. |Map[K, V]| is a hash table, where |K| is an integer type, |char|, |bool|, |str| or |String|. |Box[T]| is one |T| in memory of its own.
+|String| is text that can grow. |Vec[T]| is a list that can grow. |Map[K, V]| is a hash table, where |K| is an integer type, |char|, |bool|, |str| or |String|, or a tuple, structure, enum, array, |Vec| or |Box| made of these, without an |Eq| of its own. |Box[T]| is one |T| in memory of its own.
 
 These types \emph{own memory}, and so does every structure, enum or array that contains such a type. All other types are \emph{plain}. Section \ref{ref:own} has the rules.
 
-\subsection{Arrays and Slices}
-|[T; n]| is an array of |n| items, and |n| is an integer literal. A |[]T| is a view of consecutive items that belong to an array. A slice doesn't own its items and can't change them. It is lent like a reference: it can be passed to a function or gone through by a |for|, but not stored or returned.
+\subsection{Arrays, Slices and Tuples}
+|[T; n]| is an array of |n| items. |n| is an integer literal, a global without |mut|, or a calculation with these. A |[]T| is a view of consecutive items that belong to an array or a |Vec|. A slice doesn't own its items and can't change them. It follows the rules of a reference.
+
+|(T, U)| is a tuple of two or more values, the parts of which are |t.0|, |t.1| and so on. Tuples with the same types are the same type. They own memory if a part does.
 
 \subsection{Function Types}
 A value of type |func(A, B) -> C| is a function with these parameters and this result. Such values can be copied, stored, compared with |==|, and called. Generic functions, extern functions and builtins can't be used as values.
@@ -104,6 +108,8 @@ name: type = expression;
 mut name = expression;
 mut name: type = expression;
 mut name: type align(integer) = expression;
+let pattern = expression;
+let pattern = expression else block;
 const name = expression;
 \end{plain}
 
@@ -113,7 +119,9 @@ The first form is an assignment if a mutable variable |name| is visible. If an i
 
 |const| means the same as leaving it out, and can't be used to assign.
 
-|align| gives the variable an address that is a multiple of the number, a power of two.
+|let| gives names to the parts of a value. The pattern must fit every value, or there must be an |else| whose block leaves the surrounding one. |_ = expression;| throws a value away.
+
+|align| gives the variable an address that is a multiple of the number, a power of two. For a global, |section("name")| can follow, which says in which section of the object file it goes.
 
 A variable declared in a block is visible from its declaration to the end of the block. One declared at the top level is \emph{global}, and is visible from its declaration to the end of the file. Globals and statements at the top level are executed in order before |main|, those of imported modules first.
 
@@ -123,13 +131,14 @@ A variable declared in a block is visible from its declaration to the end of the
 pub opt ikwid opt func name type-params opt (parameters opt) -> type opt block
 
 parameters:   name: type, ...
+              name: type = expression, ...
               name: type, ..., name: ...type
 type-params:  [T, U: Trait, V: Trait + Trait]
 \end{plain}
 
-A function can be called before the place where it is written. If it has a result type, each way through it must end in a |return| or a |panic|. A loop doesn't count as either, whatever its condition.
+A function can be called before the place where it is written. If it has a result type, each way through it must end in a |return|, a |panic| or an |os.exit|, or in a |while true| without a |break|.
 
-Parameters are immutable. The type of one can be |&T| or |&mut T|, see Section \ref{ref:refs}. The last can be written |...T|. It stands for any number of arguments of type |T| and is a |[]T| in the function.\index{variadic function}
+Parameters are immutable. The type of one can be |&T| or |&mut T|, and so can the result, see Section \ref{ref:refs}. A parameter with an expression has a default value, which is worked out for each call that leaves the argument out, and can't use other parameters. The last can be written |...T|. It stands for any number of arguments of type |T| and is a |[]T| in the function.\index{variadic function}
 
 Type parameters stand for types, which are found from the arguments and from the type expected for the result. A bound after a colon demands that the type implements the trait or traits. In the body, a value of a type parameter can be moved, lent and stored, and used with the methods and operators that its bounds give. For each combination of types, separate code is generated.
 
@@ -140,12 +149,18 @@ An |ikwid func| whose name is that of a builtin replaces the builtin in the whol
 \subsection{Structures}
 
 \begin{plain}
-pub opt struct name type-params opt packed opt { name: type, ... }
+pub opt struct name type-params opt packed opt { field, ... }
+struct name align(integer) { field, ... }
+struct name union { field, ... }
+
+field:  private opt name: type   private opt name: type = expression
 \end{plain}
 
 The fields lie in memory in this order, each aligned to its type. After |packed| there are no gaps, and only numbers, |bool|, |char|, raw pointers, arrays of these and packed structures are allowed as fields. Such fields can't be lent or sliced.
 
-A structure can't contain itself, except through a |Box|, |Vec| or |Map|.
+A |private| field can be used only in the file of the structure. |align| asks for a larger alignment, up to 16. In a |union| all fields lie in the same place, a literal gives one of them, and using one needs |ikwid|. It can't own memory.
+
+A structure can't contain itself, except through a |Box|, |Vec| or |Map|. It can't contain a reference or slice at all.
 
 \subsection{Enums}
 
@@ -170,32 +185,50 @@ In these functions, a first parameter |&self|, |mut self| or |self| makes a \emp
 \subsection{Traits}
 
 \begin{plain}
-trait name { func name(parameters) -> type opt; ... }
+pub opt trait name type-params opt : traits opt { functions }
 impl trait for type { functions }
+impl trait[type-list] for type { functions }
 \end{plain}
 
-An |impl| must give every function of the trait with the same parameters and result, where |Self| in the trait stands for the type. Traits are only used as bounds. They aren't types.
+A function in a trait ends with a semicolon or has a body. An |impl| must give every function without a body, with the same parameters and result, where |Self| in the trait stands for the type. The traits after the colon are asked of the type as well. A type has one |impl| of each trait. The type can be one that comes with the language, |impl Size for Vec[T]|, but not for the traits below.
 
-The compiler knows four:\index{traits!of the language}
+Used as a type, the name of a trait is an enum of all types that have an |impl| of it, with the names of the types as variants. A value of such a type goes wherever the trait is expected. Traits with type parameters can't be used so, and methods with |Self| in their types, or without |self|, can't be called on such a value.
+
+The compiler knows these:\index{traits!of the language}
 
 \begin{plain}
 Show   func show(&self) -> String
 Eq     func eq(&self, other: &Self) -> bool
 Ord    func cmp(&self, other: &Self) -> int
 Iter   func next(mut self) -> Option[T]
+Drop   func drop(mut self)
+Add  Sub  Mul  Div  Rem     func add(&self, other: U) -> V  and so on
+Index  func at(&self, i: U) -> V     func set(mut self, i: U, x: V)
 \end{plain}
 
 |Show| is used by |print|, |to_string| and f strings. Without it, they show a value as it is written in a program. A value that holds a raw pointer or a function can't be shown. |Eq| is used by |==| and |!=|, |Ord| by |<|, |<=|, |>| and |>=|, and |Iter| by |for|. The result of |cmp| is below zero if |self| comes first, above if |other| does, and else zero. Numbers, |char| and text have the first three, and |bool| has |Show| and |Eq|.
+
+|Drop| is for a structure of the same file. It is called when a value goes away, before its fields do. The value owns memory in the sense of Section \ref{ref:own}, whatever its fields are. It can't be copied, and its fields can't be moved out. The operator traits are used by |+|, |-|, |*|, |/| and |%| according to the type on the left. Both sides are lent. |Index| is used by |x[i]|, and with |set|, which can be left out, by |x[i] = v|.
 
 \subsection{Modules}
 
 \begin{plain}
 import name.name;
+import name.name as name;
 \end{plain}
 
-\noindent makes the file |name/name.nili| available under the last part of its name. It is looked for from the directory of the main file. Names that start with |std.| belong to the library that comes with the compiler. A file is loaded once, however often it is imported.\index{import@\texttt{import}}
+\noindent makes the file |name/name.nili| available under the last part of its name, or the name after |as|. It is looked for from the directory of the main file. Names that start with |std.| belong to the library that comes with the compiler. A file is loaded once, however often it is imported.\index{import@\texttt{import}}
 
 From outside, only declarations marked |pub| can be used, as |module.name|. Imported files can contain nothing but declarations and imports. A module's mutable globals can be read from other files, but changed only by its own functions.
+
+\subsection{Macros}
+\begin{plain}
+pub opt macro name(names) { body }
+
+name!(arguments)
+\end{plain}
+
+A call is replaced by the body, with each parameter replaced by its argument: an expression, a type, a name or a block. This happens before anything is checked. Outside of functions the body holds declarations. In a function, it holds statements if a semicolon follows the call, and otherwise ends with an expression, which is the value. Names declared in the body differ from all names of the caller. A macro can use others, but not itself.\index{macro@\texttt{macro}!rules}
 
 \section{Ownership}\label{ref:own}\index{ownership!rules}
 
@@ -209,10 +242,14 @@ From outside, only declarations marked |pub| can be used, as |module.name|. Impo
 
 \subsection{References}\label{ref:refs}
 
-|&T| and |&mut T| are written only as the type of a parameter. |&place| and |&mut place| are written only as an argument. A parameter that is a reference can be passed on by its name.\index{reference!rules}
+|&T| and |&mut T| are written as the type of a parameter or of a result. |&place| and |&mut place| are written as an argument, as the value of a new variable, or after |return|. A reference can be passed on by its name. What is said here of references holds for slices and for an |Option| of a reference as well.\index{reference!rules}
 
 \begin{enumerate}
-\item A reference can't be stored in a variable, structure, enum or collection, nor returned.
+\item A reference can be kept in an immutable variable, but not in a structure, enum or collection. The variable can't be given another one.
+\item After the variable that a reference looks into has changed or moved, the reference can't be used any more. The same holds after it has only been read, if the reference is a |&mut|. The variable counts as a whole, and what is reached through another reference counts with that one.
+\item A reference to a mutable global that owns memory lends the global until the end of the block.
+\item What a method returns looks into |self|. What another function returns looks into all arguments that are references and whose types can hold such a value. These must be variables, or parts of them, and not values made on the spot.
+\item A function can only return what one of its reference parameters looks at, and a method only what is in |self|. It can't be anything that a |defer| still changes. Func values, |async| and extern functions can't return references.
 \item |&mut| needs a mutable place. Through a |&T| nothing can be changed.
 \item Within one call, the same variable can be lent as |&mut| once, or as |&| any number of times.
 \item While a part of an expression still refers to something, later parts of the expression can't change or free it.
@@ -256,39 +293,49 @@ literal   name   module.name   (expression)
 name { field: expression, ... }          structure, all fields in any order
 name.variant   name.variant(list)        enum
 type(expression)                         conversion
+(expression, expression-list)            tuple
+name { ..., ..expression }               the other fields from a value
 func(parameters) -> type opt block       function without a name
-if cond { expr } else { expr }           conditional value
+if cond block else block                 value of the block chosen
+if let pattern = expression block else block
+match expression { arms }                value of the arm chosen
+async f(arguments)   await expression    see below
+name!(arguments)                         macro
 \end{plain}
+
+As a value, a block ends with an expression without a semicolon. All blocks must have the same type, or leave the surrounding one. |name { x }| is short for |name { x: x }|. Fields that have a default value can be left out.
 
 In the condition of an |if| or |while|, in a |match|, and after |in|, a structure literal must be put in parentheses.
 
 The item of |[x; n]| must be plain. Collections are made with |Vec.new()|, |Vec.from(array)|, |Map.new()|, |String.new()|, |String.from(text)| and |box(x)|. |Vec.new()|, |Map.new()|, |None|, |Ok(x)| and |Err(e)| take their type from where they go.
 
 \subsection{Calls}
-|f(a, b)| evaluates the arguments from left to right and calls |f|. The types must match, except that an integer literal adapts, a |String| goes to a |str| as described above, and an array goes to a |[]T| as a view of all of it.
+|f(a, b)| evaluates the arguments from left to right and calls |f|. Arguments can end with some of the form |name: expression|, for the parameter of that name. The types must match, except that an integer literal adapts, a |String| goes to a |str| as described above, and an array goes to a |[]T| as a view of all of it.
 
 A function without a name can use everything visible around it. If it uses local variables or parameters, it is a \emph{closure}. It works on the variables themselves, can only be passed for a parameter of type |&func(...)|, and can't move what it uses away. A |&func| parameter also accepts ordinary functions.\index{closure}
+
+|async f(a)| starts the call on a thread of its own and gives a |thread.Task|. |f| is a function of the program or a module, without references among its parameters, and nothing it calls may use a mutable global. |await t| waits for the result. For a |Vec| of tasks it gives a |Vec| of all results. |await t?| is |(await t)?|.\index{async@\texttt{async}!rules}
 
 \subsection{Items, Slices, Fields}
 |a[i]| is an item of an array, slice or |Vec|, with |i| an |int| or |uint|, and a panic if it is out of range. For a |Map|, |m[k]| is the value for the key, and a panic if there is none. Text has no items.
 
-|a[i..j]| is a slice of an array or slice, from |i| up to but not including |j|. Either end can be left out. |Vec|s can't be sliced, nor can an array in a |Box|, |Vec| or |Map|.
+|a[i..j]| is a slice of an array, slice or |Vec|, from |i| up to but not including |j|. Either end can be left out. |a[i..j] = b;| copies the items of |b| there. Both must have the same length, or there is a panic, and the items must be plain.
 
 |a.name| is a field, also if |a| is a reference or box.
 
 \subsection{The Question Mark}
-For |x| an |Option|, |x?| is the value in |Some|, and |None| returns |None| from the function. For a |Result| it is the value in |Ok|, and an |Err(e)| returns |Err(e)|. The function must return an |Option|, or a |Result| with the same error type, respectively. It can't be used in a |defer|.
+For |x| an |Option|, |x?| is the value in |Some|, and |None| returns |None| from the function. For a |Result| it is the value in |Ok|, and an |Err(e)| returns |Err(e)|. The function must return an |Option|, or a |Result|, respectively. If its error type is another, a |String| gets the text of the error, and an enum the one variant that holds just this type. |?| can't be used in a |defer|.
 
 \subsection{Arithmetic}
 |+|, |-|, |*| and |/| take two numbers of the same type and give that type, |%| two integers. For integers, a result that doesn't fit and a division by zero cause a panic. Division drops the fraction, and the remainder has the sign of the left operand. Floating point follows IEEE, with infinities and NaN and no panics.
 
-There is no |+| for text. Use an f string or |push|.
+There is no |+| for text. Use an f string or |push|. Other types can have these operators through a trait.
 
 \subsection{Bits}
 |&|, \Verb!|!, |^|, |<<| and |>>| take two integers of the same type. |~x|, and |!x| for an integer, turn all bits around. |>>| keeps the sign of a signed integer. Shifting by a negative number, or by the width of the type or more, is a panic.
 
 \subsection{Comparison}
-|==| and |!=| work on numbers, |bool|, |char|, text, raw pointers, functions, and structures, enums, arrays, |Vec|s and |Box|es of all these, which are equal if all parts are. Two enum values are equal if they are the same variant with equal values. A |Map| can't be compared. An |Eq| takes the place of this. |<|, |<=|, |>| and |>=| work on numbers, |char| and text, and on types with |Ord|. Text is ordered by the codes of its characters. |String| and |str| can be mixed. All give a |bool|.
+|==| and |!=| work on numbers, |bool|, |char|, text, raw pointers, functions, and structures, enums, arrays, |Vec|s and |Box|es of all these, which are equal if all parts are. Two enum values are equal if they are the same variant with equal values. So are tuples and |Map|s, the latter in any order. An |Eq| takes the place of this. |<|, |<=|, |>| and |>=| work on numbers, |char| and text, and on types with |Ord|. Text is ordered by the codes of its characters. |String| and |str| can be mixed. All give a |bool|.
 
 \subsection{Logic}
 |&&| and \Verb!||! take |bool|s. The right side is evaluated only if the left doesn't decide. |!| negates.
@@ -339,15 +386,21 @@ The condition is a |bool|. |if let| is a |match| with the pattern for the first 
 
 \subsection{Match}
 \begin{plain}
-match expression { pattern => block ... }
+match expression { arm ... }
 
-pattern:  value   value | value ...   value..value   value..=value
-          Enum.variant   Enum.variant(names)   _
+arm:      pattern => block       pattern if condition => block
+          pattern => expression,
+pattern:  value   value..value   value..=value   name   _
+          pattern | pattern      (pattern, pattern-list)
+          Enum.variant           Enum.variant(pattern-list)
+          Name { field, field: pattern, .. }
 \end{plain}
 
-On an enum, each pattern is a variant, with a name or |_| for each value in it. All variants must be covered, or the last arm must be |_|. The value is moved into the names if it owns memory. If what is matched is a reference or a part of something, the names are lent the values instead.
+The arms are tried in order. Values are literals, which can be negative. A name fits everything and stands for the value. To compare with a variable, use a condition. All sides of a \Verb!|! give the same names. |..| leaves out the other fields of a structure. A pattern looks into a |Box| by itself.
 
-On numbers, |char|, |bool| and text, patterns are literals, which can be negative, and ranges of them. Named constants can't be used. They are tried in order, and if none fits nothing happens. Patterns can't contain patterns.
+On enums, structures and tuples, the arms must cover every value. An arm with a condition doesn't count for this. On numbers, |char|, |bool| and text, nothing happens if none fits, but as a value the |match| needs an arm that always does.
+
+The value is moved into the names if it owns memory. If what is matched is a reference or a part of something, the names are lent the values instead. Nothing can be moved out of a box this way.
 
 \subsection{Loops}
 \begin{plain}
@@ -357,11 +410,17 @@ do block while condition;
 for name in expression block
 for name in expression..expression block
 for name in expression..=expression block
+for name in range step expression block
+for name, name in expression block
+for mut name in expression block
+name: loop
 \end{plain}
 
 A |for| loop goes over the integers of a range, the characters of a text, the items of an array, slice or |Vec|, or what the |next| of an |Iter| gives until |None|. The expression is evaluated once. The name is a new immutable variable in each round. If the items own memory it is lent each item, and until the loop ends, the collection can't be changed.
 
-|break| leaves the innermost loop, and |continue| starts its next round.
+A |step| must be above zero, or there is a panic. With a minus sign directly after |step|, the range is counted downwards. Of two names, the first is the position, counted from 0. Over a |Map|, they are key and value, in no order, and two names are required. With |mut|, the name stands for the item itself, |items[i]|, which can be assigned to.
+
+|break| leaves the innermost loop, and |continue| starts its next round. With the name of a loop after them, they mean that one.
 
 \subsection{Defer}
 |defer| puts off the statement to the end of the surrounding block, however that is reached, except by a panic or |os.exit|. Several are executed in reverse order. The statement can't leave the block, move a variable, or use |?|.
@@ -376,13 +435,13 @@ In the block, it is an error to do what needs |ikwid|, to call a |&func| paramet
 A panic writes |panic at file:line:column: message| to the standard error output and ends the program with the exit code 101. Nothing is freed and no |defer| runs. The causes are
 
 \begin{itemize}
-\item |panic(message)|, and an |assert| that is false,
+\item |panic(message)|, |todo()|, |unreachable()|, and an |assert| that is false,
 \item integer overflow, division by zero, and a shift that is too wide,
 \item an index, slice or map key that doesn't exist,
 \item |unwrap()| on |None| or |Err|,
 \item a conversion to a |char| or enum value that doesn't exist,
 \item a result of |main| outside 0 to 255,
-\item no memory left.
+\item no memory left, and a recursion for which the stack is too small.
 \end{itemize}
 
 When the environment variable |NILI_RECORD| names a file, the program keeps its arguments, standard input, the files it reads, the environment variables it asks for, the clock, and the results of |os.run| and |os.shell|, and writes them into that file when it panics. |nili replay file program.nili| runs the program again with all of these taken from the file.
@@ -393,9 +452,9 @@ These are allowed only in an |ikwid| block or an |ikwid func|:
 
 \begin{itemize}
 \item calling an |extern func| that has no body,
-\item reading or changing an |extern mut|,
-\item |from_c|, and |as_ptr| of a |Vec|, |String| or |str|,
-\item |read| and |write| of a raw pointer,
+\item reading or changing an |extern mut|, and using a field of a |union|,
+\item |from_c|, |str_from|, |slice_from|, and |as_ptr| of a |Vec|, |String| or |str|,
+\item |read|, |write|, |copy_from| and the atomic methods of a raw pointer,
 \item |asm|.
 \end{itemize}
 
@@ -404,15 +463,21 @@ All other rules hold there as everywhere. Calling an |ikwid func| needs no |ikwi
 \subsection{Extern Declarations}
 \begin{plain}
 extern func name(parameters) -> type opt;          a C function
+extern func name(parameters, ...) -> type opt;     with more arguments
+extern("name") func name(parameters) -> type opt;  another name in C
 extern func name(parameters) -> type opt block     for C to call
 extern mut name: type;                             a C variable
 extern mut name: type = expression;                for C to use
 \end{plain}
 
-The types can be numbers, |bool|, |char| and raw pointers. A C function can also take a |str|, which is passed as a copy that ends with a zero byte. Extern variables can't own memory.
+The types can be numbers, |bool|, |char|, raw pointers, |extern func| types, and structures and unions of these, which are passed by value as C does it. |c_long| and |c_ulong| have the size of a |long| in C. A C function can also take a |str|, which is passed as a copy that ends with a zero byte. The name of an extern function is a value of its |extern func| type, and calling such a value needs |ikwid|. Extern variables can't own memory.
 
 \subsection{Raw Pointers}
-|ptr_to(place)| is the address of a place and |ptr_from(n)| that of a |uint|, with the pointer type expected. |uint(p)| is the number. |p.offset(n)| is |n| items further on, where |n| can be negative. |p.read()| and |p.write(x)| are volatile. The item must be plain. If it is a structure, |p.name| is a pointer to the field.
+|ptr_to(place)| is the address of a place and |ptr_from(n)| that of a |uint|, with the pointer type expected. |uint(p)| is the number. |p.offset(n)| is |n| items further on, where |n| can be negative. |p.read()| and |p.write(x)| are volatile. The item must be plain. If it is a structure, |p.name| is a pointer to the field. |p.copy_from(q, n)| copies |n| items, which may overlap.
+
+|slice_from(p, n)| is a |[]T|, to be used directly in a call or a |for|, and |str_from(p, n)| a |str| at the address |p|, without a copy. Nobody checks that they are there.
+
+A pointer to an integer has |atomic_load()| and |atomic_store(x)|, further |atomic_swap(x)|, |atomic_add(x)|, |atomic_sub(x)|, |atomic_and(x)|, |atomic_or(x)| and |atomic_xor(x)|, which give the value from before, and |atomic_cas(old, new)|, which gives whether it wrote. All cores see them in the same order.\index{atomic operations!rules}
 
 \subsection{Assembly}
 \begin{plain}

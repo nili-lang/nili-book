@@ -42,7 +42,7 @@ if let Some(at) = setting.find("=") {
 [colour] [dark green]
 \end{prints}
 
-The methods that read a text can be used on both |str| and |String|. Those that change one, |push| and |push_char|, are only for |String|. Appendix B has the full list.
+The methods that read a text can be used on both |str| and |String|. Those that change one, like |push| and |push_char|, are only for |String|. There are many, for upper and lower case, for replacing, for cutting off a prefix, for splitting at the first separator. Appendix B has the full list. Before writing a loop over characters, have a look at it.
 
 Building a long text piece by piece with |push| is fast. The |String| keeps some spare room and doubles it when it runs out, so most pushes just copy their few bytes.
 
@@ -134,7 +134,7 @@ An f string makes a |String| and has nothing to do with printing. It can be stor
 
 \section{Lists}
 
-The |Vec| has appeared in almost every chapter. Its methods are few:\index{Vec@\texttt{Vec}}
+The |Vec| has appeared in almost every chapter. These are its basic methods:\index{Vec@\texttt{Vec}}
 
 \begin{center}
 \begin{tabular}{ll}
@@ -146,37 +146,35 @@ The |Vec| has appeared in almost every chapter. Its methods are few:\index{Vec@\
 |v.swap(i, j)| & exchanges two \\
 |v.clear()| & drops all \\
 |v.contains(x)| & whether one equals |x| \\
-|v.clone()| & a copy, if the items are plain \\
+|v.clone()| & a copy with everything in it \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 |push| and |pop| take the same short time however long the list is. |insert| and |remove| have to move everything after the position, so they are slow at the front of a long list and fast near its end.
 
-The module |std.vec| adds functions that take a closure. Searching, counting and choosing can be said in one line with them:
+Many more take a closure. Searching, counting and choosing can be said in one line with them, and they can follow one another:
 
 \begin{program}
-import std.vec;
-
 func main() {
     mut v = Vec.from([8, 3, 11, 6, 3]);
-    print(vec.count(&v, func(x: &int) -> bool { return *x % 2 == 0; }), "are even");
-    print(vec.fold(&v, 0, func(sum: int, x: &int) -> int { return sum + *x; }), "in all");
-    vec.retain(&mut v, func(x: &int) -> bool { return *x != 3; });
-    vec.sort(&mut v);
-    words = vec.map(&v, func(x: &int) -> String { return f"<{*x}>"; });
-    for w in words {
-        print(w);
-    }
+    print(v.count(func(x: &int) -> bool { return *x % 2 == 0; }), "are even");
+    print(v.sum(), "in all,", v.max().unwrap(), "at most");
+    v.sort();
+    print(v);
+    words = v.filter(func(x: &int) -> bool { return *x != 3; })
+             .map(func(x: &int) -> String { return f"<{*x}>"; });
+    print(words.join(" "));
 }
 \end{program}
 \begin{prints}
 2 are even
-31 in all
-<6>
-<8>
-<11>
+31 in all, 11 at most
+[3, 3, 6, 8, 11]
+<6> <8> <11>
 \end{prints}
+
+These are the functions of the module |std.vec|. Each can be written as a method, as here, and then needs no import, or as a function, |vec.sort(&mut v)|, as in the earlier chapters. |filter| and |map| make new lists, while |sort| and its kind change the one they are called on.
 
 The functions lend each item to the closure, so its parameter is a |&int|, and |*x| is the number. A |for| loop does the same work in a few more lines and is just as fast. Use whichever reads better.
 
@@ -260,7 +258,7 @@ Add an option to sort by the second, third or any other word of the line.
 
 \section{Tables}
 
-A |Map[K, V]| finds values by a key.\index{Map@\texttt{Map}} The keys are integers, characters, |bool|s or text, and the values can be anything:
+A |Map[K, V]| finds values by a key.\index{Map@\texttt{Map}} The keys are integers, characters, |bool|s, text, or tuples, structures and enums made of these, so |Map[(int, int), Tile]| is a map in both senses. The values can be anything:
 
 \begin{program}
 func main() {
@@ -288,7 +286,7 @@ ada 37
 
 |insert| adds a value, or replaces the one that was there. |ages["ada"]| is for a key that must be present, and panics if it isn't. |get| gives an option. The map owns its keys, so |insert| wants a |String|, but for looking things up a literal will do.
 
-A map is a hash table, and finding something takes about the same short time however large it is. To go through it, ask for the keys. They come in no useful order; sort them if it matters.
+|get_or(key, x)| gives |x| when the key is missing. A map is a hash table, and finding something takes about the same short time however large it is. To go through it, write |for name, age in ages|, or ask for the |keys()|. They come in no useful order; sort them if it matters.
 
 \subsection{Counting Words Again}
 
@@ -316,8 +314,8 @@ func main() {
     }
 
     mut entries: Vec[Entry] = Vec.new();
-    for word in counts.keys() {
-        entries.push(Entry { word: word.clone(), count: counts[word] });
+    for word, count in counts {
+        entries.push(Entry { word: word.clone(), count });
     }
     vec.sort_by(&mut entries, func(a: &Entry, b: &Entry) -> bool {
         return a.count > b.count || a.count == b.count && a.word < b.word;
@@ -419,6 +417,56 @@ Print runs of line numbers as ranges, |3-7| for |3 4 5 6 7|.
 Write a program that reads a list of words and prints all groups that are anagrams of each other. What makes a good key?
 \end{exercise}
 
+\subsection{Other Collections}
+
+A list and a table cover most needs. For the rest there are five modules:\index{collections}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+|std.set| & holds each value once, with unions and differences \\
+|std.deque| & quick at both ends, for a queue \\
+|std.heap| & gives the smallest next, whatever order things came in \\
+|std.sorted_map| & a map with its keys in order \\
+|std.pool| & items with keys that never lead to the wrong one (Chapter 5) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{program}
+import std.deque;
+import std.heap;
+import std.set;
+import std.sorted_map;
+
+func main() {
+    mut seen: set.Set[str] = set.new();
+    print(seen.insert("oak"), seen.insert("elm"), seen.insert("oak"));
+
+    mut line = deque.from(Vec.from(["ada", "grace"]));
+    line.push_back("linus");
+    print(line.pop_front().unwrap(), "is next,", line.len(), "wait");
+
+    mut jobs = heap.from(Vec.from([30, 5, 12]));
+    jobs.push(1);
+    print(jobs.pop().unwrap(), jobs.pop().unwrap());
+
+    mut depths: sorted_map.SortedMap[str, int] = sorted_map.new();
+    depths.insert("seal", 600);
+    depths.insert("dolphin", 300);
+    depths.insert("whale", 2000);
+    print(depths.range(&"e", &"x"));
+}
+\end{program}
+\begin{prints}
+true true false
+ada is next, 2 wait
+1 5
+[("seal", 600), ("whale", 2000)]
+\end{prints}
+
+A |Heap| wants items that are |Ord|. For a list of tasks, write an |impl Ord| that compares their urgency. A |SortedMap| is slower than a |Map|, and worth it when a question like ``everything from |e| to |x|'' comes up. It would have made short work of the telephone directory in Chapter 6.
+
 \section{Files}
 
 Two functions handle files:\index{files}\index{read file@\texttt{read\_file}}\index{write file@\texttt{write\_file}}
@@ -463,6 +511,34 @@ func main() {
 The last line of the output shows a slip that is easily made. |trim| takes the spaces off both ends of the \emph{whole} text, and so also the three in front of the first number. To remove only the last newline, test for it with |ends_with| and cut it off with |slice|.
 
 Programs that filter, reading lines and writing lines, are better off with |read_line| and |print|. They can then be combined with others by the shell and don't need to hold everything in memory. The output is collected and written in larger pieces, so printing a great many short lines isn't slow.
+
+Everything else about files is in |std.fs|.\index{std.fs@\texttt{std.fs}} It lists, makes, copies, renames and removes files and directories, and appends to a file. It also opens one that is too large to hold in memory and gives it line by line:
+
+\begin{program}
+import std.fs;
+
+func longest_line(path: str) -> Result[int, String] {
+    mut longest = 0;
+    for line in fs.open(path)? {
+        longest = max(longest, len(line));
+    }
+    return Ok(longest);
+}
+
+func main() {
+    fs.make_dir("notes/old").unwrap();
+    fs.append("notes/a.txt", "short\n").unwrap();
+    fs.append("notes/a.txt", "a longer one\n").unwrap();
+    print(longest_line("notes/a.txt"), fs.size("notes/a.txt"));
+    print(fs.list("notes"), fs.exists("notes/b.txt"));
+}
+\end{program}
+\begin{prints}
+Ok(12) Ok(19)
+Ok(["a.txt", "old"]) false
+\end{prints}
+
+A file that was opened closes itself when its owner goes away, by the |Drop| of Chapter 5.
 
 \section{A Small Grep}
 
@@ -572,6 +648,48 @@ Add character classes: |[abc]| for one of these characters, |[a-z]| for a range,
 It is enough to remember the last star seen. If something doesn't fit later, go back there and let it take one more character; going back to earlier stars can't help. Why not? Rewrite |fits| as a loop on this principle.
 \end{exercise}
 
+\section{Options and Patterns}
+
+Two modules take over what the last programs did by hand. |std.cli| reads the options of a command and writes its help text.\index{std.cli@\texttt{std.cli}} |std.regex| finds \emph{regular expressions}, a richer kind of pattern than ours, in time that grows with the text and never explodes:\index{std.regex@\texttt{std.regex}}\index{regular expression}
+
+%% args --upper notes.txt
+%% write notes.txt call ada@example.org or bob@example.net
+%% write notes.txt nobody here
+\begin{program}
+// prints the mail addresses in a file
+
+import std.cli;
+import std.regex;
+
+func show(path: str, upper: bool) -> Result[int, String] {
+    address = regex.new(r"(\w+)@(\w+)\.\w+")?;
+    found = address.find_all(read_file(path)?);
+    for m in found {
+        print(if upper { m.text.to_upper() } else { m.text.clone() }, "at byte", m.start);
+    }
+    return Ok(len(found));
+}
+
+func main() -> int {
+    mut a = cli.new("prints the mail addresses in a file");
+    upper = a.flag("upper", "u", "in capital letters");
+    path = a.argument("file", "what to read");
+    a.done();
+
+    if let Err(message) = show(path, upper) {
+        eprint(message);
+        return 1;
+    }
+    return 0;
+}
+\end{program}
+\begin{prints}
+ADA@EXAMPLE.ORG at byte 5
+BOB@EXAMPLE.NET at byte 24
+\end{prints}
+
+|a.done()| ends the program with a message if something was given that it doesn't know, or was left out, and answers |--help| by itself.
+
 \section{Other Programs, JSON and the Web}
 
 A program does not have to do everything itself. |os.run| starts another one, hands it some text as its standard input, and gives back what it wrote and how it ended:\index{run@\texttt{os.run}}
@@ -601,9 +719,40 @@ fig
 apple
 \end{prints}
 
-The arguments reach the other program exactly as they are in the list. No shell looks at them first, so a file name with a space or a quote in it needs no special care. |done.err| holds what it wrote to its standard error output. A program that doesn't exist is not an |Err|: it ends with a code that isn't 0, and |err| says why. The |Err| is kept for the case where nothing could be started at all.
+The arguments reach the other program exactly as they are in the list. No shell looks at them first, so a file name with a space or a quote in it needs no special care. |done.err| holds what it wrote to its standard error output. A program that doesn't exist is not an |Err|: it ends with a code that isn't 0, and |err| says why. The |Err| is kept for the case where nothing could be started at all. For a program that should run alongside, |os.start| gives a |Process| to write to and read from while it works.
 
-Much of what programs say to each other today is written in JSON. |std.json| reads it into a |Json|, an enum with a variant for each kind of value: |Null|, |Bool|, |Number|, |Text|, |List| and |Object|.\index{JSON} Matching level by level would take one |match| per step down, so the module also reads values by a \emph{path}, the keys and list positions on the way to them, separated by dots:
+Much of what programs say to each other today is written in JSON.\index{JSON} If you know what is coming, describe it with structures, and |json.decode| fills them in. |json.encode| goes the other way:\index{decode@\texttt{json.decode}}
+
+\begin{program}
+import std.json;
+
+struct Reading { hour: int, temp: float, note: Option[String] }
+struct Day { city: String, readings: Vec[Reading] }
+
+func warmest(text: str) -> Result[String, String] {
+    day: Day = json.decode(text)?;
+    best = &day.readings[0];
+    return Ok(json.encode(best));
+}
+
+func main() {
+    for hour in ["9", "\"nine\""] {
+        text = f"{{\"city\": \"Ankara\", \"readings\": [{{\"hour\": {hour}, \"temp\": 3.5}}]}}";
+        match warmest(text) {
+            Ok(reading) => print(reading),
+            Err(message) => print("error:", message),
+        }
+    }
+}
+\end{program}
+\begin{prints}
+{"hour":9,"temp":3.5,"note":null}
+error: readings.0.hour: expected a whole number, found a text
+\end{prints}
+
+The type on the left says what to make. A field that is an |Option| may be missing in the text, and so may one with a default value. When the text doesn't fit, the error says at which place.
+
+If you don't know what is coming, |json.parse| reads anything into a |Json|, an enum with a variant for each kind of value: |Null|, |Bool|, |Whole|, |Number|, |Text|, |List| and |Object|. Matching level by level would take one |match| per step down, so the module also reads values by a \emph{path}, the keys and list positions on the way to them, separated by dots:
 
 %% stdin {"city": "Ankara", "readings": [{"hour": 9, "temp": 3.5}, {"hour": 14, "temp": 11}, {"hour": 21, "temp": 6.5}]}
 \begin{program}
@@ -642,11 +791,11 @@ Ankara 21:00   6.5
 {"city":"Ankara","mean":7}
 \end{prints}
 
-Each |_at| function gives an option, |None| when the path leads nowhere or to the wrong kind of value, so a reply that lacks a field is handled like any other missing thing. Going the other way, a |Json| is built from its variants and |json.write| turns it into text. The keys of an object come out sorted, so the same value always gives the same text, and a number with nothing after the point is written without one. All numbers are |float|s inside, which is exact for whole numbers up to $2^{53}$.
+Each |_at| function gives an option, |None| when the path leads nowhere or to the wrong kind of value, so a reply that lacks a field is handled like any other missing thing. Going the other way, a |Json| is built from its variants and |json.write| turns it into text. The keys of an object come out sorted, so the same value always gives the same text, and a number with nothing after the point is written without one. Whole numbers are read as |Whole|, which is an |int| and keeps all its digits, and the others as |Number|, a |float|.
 
 A broken text is an |Err| that says what was wrong and where, like |not json: the end where a value should be at 1:33|. The parser also refuses values nested more than 500 deep, so a text from outside can't use up the stack.
 
-The two come together in |std.http|, which talks to web servers.\index{HTTP} It doesn't speak HTTP itself: it runs the |curl| program, which Linux, macOS and Windows have. A request gives back a |Response| with the |status| and the |body|:
+The two come together in |std.http|, which talks to web servers.\index{HTTP} For |https| it runs the |curl| program, which Linux, macOS and Windows have. A request gives back a |Response| with the |status| and the |body|:
 
 \begin{plain}
 import std.http;
@@ -673,7 +822,32 @@ func main() -> int {
 
 A status like 404 is an answer, so it is a |Response|. |Err| means that there was no answer at all, because the name could not be found or the server could not be reached. The headers and the body go to |curl| through its standard input and never stand on a command line, where other users of the machine could read a key in them. The program |examples/agent.nili| in Nili's source uses all three modules to hold a conversation with a language model that reads files and runs |nili check| on them.
 
-\begin{exercise}{wordsort}
+The same module can be the server. This one runs until it is stopped, and answers each request on a thread of its own, which the last section of this chapter explains:\index{server}
+
+\begin{plain}
+import std.http;
+import std.thread;
+
+func answer(req: http.Request) {
+    if req.path == "/hello" {
+        name = req.param("name").unwrap_or(String.from("whoever you are"));
+        req.text(f"hello, {name}\n");
+    } else {
+        req.reply(404, &Vec.new(), "nothing here\n");
+    }
+}
+
+func main() {
+    server = http.listen("127.0.0.1", 8080).expect("no server");
+    for req in server {
+        thread.start(req, answer);
+    }
+}
+\end{plain}
+
+Below HTTP there is |std.net|, for connections of any kind.\index{std.net@\texttt{std.net}}
+
+\begin{exercise}{sortprogram}
 Write a function that sorts the words of a text with |os.run| and the |sort| program, and another that does it with |vec.sort|. Measure both with |os.now_ms|. From how many words on is the other program worth starting?
 \end{exercise}
 
@@ -707,7 +881,27 @@ a fair die: true
 
 Use |random.from_time()| for different numbers on each run. These generators are for games, tests and simulations. They are not for passwords or anything else that somebody might want to guess.
 
-|os.now_ms()| gives the time in milliseconds since the beginning of 1970, which serves to measure how long something takes: ask before, ask after, and subtract.
+|os.now_ms()| gives the time in milliseconds since the beginning of 1970, which serves to measure how long something takes: ask before, ask after, and subtract. For people there is |std.time|, which knows dates:\index{std.time@\texttt{std.time}}\index{date}
+
+\begin{program}
+import std.time;
+
+func main() {
+    start = time.date(2028, 2, 27);
+    for days in 0..3 {
+        t = start.plus(days * time.DAY);
+        print(t.format("%A %d %B"), t.day_of_year());
+    }
+    late = time.parse("2028-02-27T23:30:00+03:00").unwrap();
+    print(late > start, time.is_leap(2028));
+}
+\end{program}
+\begin{prints}
+Sunday 27 February 58
+Monday 28 February 59
+Tuesday 29 February 60
+true true
+\end{prints}
 
 \begin{exercise}{shuffle}
 Write a function that shuffles a list so that every order is equally likely. Then convince yourself that yours does that.
@@ -782,6 +976,75 @@ main.nili:5:35: error: this changes 'total', but thread.each runs the function o
 \end{prints}
 
 The function may read what is around it, but not change it, and it may not change a global variable either, not even through a function it calls. Each side of |thread.both| may change its own variables, as long as the other side doesn't use them. That is enough for most work: each part computes something from what it reads, and the results are put together afterwards, as above. Lines that two threads print at the same time come out whole, though in no particular order.
+
+\subsection{Tasks}
+
+Sometimes the work isn't many pieces of one kind, but a few different things that take long, like asking three servers. |async| in front of a call starts it on a thread of its own and goes on at once, and |await| waits for what it gives back:\index{async@\texttt{async}}\index{await@\texttt{await}}
+
+\begin{program}
+import std.time;
+
+func slow_square(n: int) -> Result[int, String] {
+    time.sleep(50);
+    if n < 0 {
+        return Err(f"{n} is below zero");
+    }
+    return Ok(n * n);
+}
+
+func both(x: int, y: int) -> Result[int, String] {
+    a = async slow_square(x);
+    b = async slow_square(y);
+    return Ok(await a? + await b?);
+}
+
+func main() {
+    before = time.now_ms();
+    print(both(3, 4), both(3, -4));
+    print(time.now_ms() - before < 190);
+}
+\end{program}
+\begin{prints}
+Ok(25) Err("-4 is below zero")
+true
+\end{prints}
+
+There is no special kind of function for this. Any function can be started so, and any function can wait. The arguments move to the thread, so nothing is shared, and a reference can't be given along.
+
+\subsection{Channels and Shared Values}
+
+Threads that work together for longer need a way to talk. A \emph{channel} has two ends. What is sent into one comes out of the other, in order. And a value that several threads change stands in a \emph{mutex}, which lets them in one at a time:\index{channel}\index{mutex}
+
+\begin{program}
+import std.thread;
+
+func worker(job: (thread.Receiver[int], thread.Mutex[int])) {
+    let (inbox, sum) = job;
+    for n in inbox {
+        sum.change(func(s: &mut int) { *s += n * n; });
+    }
+}
+
+func main() {
+    let (out, inbox): (thread.Sender[int], thread.Receiver[int]) = thread.channel();
+    sum = thread.mutex(0);
+    mut workers: Vec[thread.Task[bool]] = Vec.new();
+    for i in 0..3 {
+        workers.push(async worker((inbox.share(), sum.share())));
+    }
+    for n in 1..=100 {
+        out.send(n);
+    }
+    out.close();
+    await workers;
+    print(sum.get());
+}
+\end{program}
+\begin{prints}
+338350
+\end{prints}
+
+A loop over the receiving end runs until the sending end has been closed and everything has been taken out. The value in a mutex can only be reached in the function given to |change|, so nobody can forget to lock it, or to unlock it. |share| makes another handle for the same thing, to be given to another thread.
 
 \begin{exercise}{threadwords}
 Count the words in each of the files named on the command line, one file per thread, and print the counts in the order of the arguments.

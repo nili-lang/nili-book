@@ -72,7 +72,7 @@ func main() {
 -1
 \end{prints}
 
-The type |[]int| is a \emph{slice}\index{slice}, a view of some |int|s that belong to someone else. |primes[..]| makes one of the whole array. A slice is made where it is needed, in the call or after the |in| of a |for|, and can't be kept in a variable. Chapter 5 says why.
+The type |[]int| is a \emph{slice}\index{slice}, a view of some |int|s that belong to someone else. |primes[..]| makes one of the whole array, and |primes[2..5]| one of three of its items. A |Vec| can be sliced in the same way. A slice copies nothing. It is a kind of reference, and Chapter 5 says what follows from that.
 
 In each round there are three possibilities. The middle item is too small, and then so is everything before it. It is too large, and then so is everything after. Or we have found it.
 
@@ -114,6 +114,27 @@ A pattern here is a literal, a range, or several of these with \Verb!|! between 
 bottom, and only the first that fits is executed. The order matters in |days|: 6 is also in the range |1..=12|, but by then it has been dealt with.
 
 |match| works on numbers, characters, |bool|s and text. If no arm fits, nothing happens.
+
+An arm can ask for more than its pattern says, with an |if| after it. And a name in place of a pattern fits everything and stands for the value:\index{match@\texttt{match}!conditions}
+
+\begin{program}
+func size(n: int) -> str {
+    return match n {
+        0 => "nothing",
+        x if x < 0 => "less than nothing",
+        1..=9 => "a few",
+        x if x % 12 == 0 => "whole dozens",
+        _ => "many",
+    };
+}
+
+func main() {
+    print(size(-2), size(7), size(36), size(37));
+}
+\end{program}
+\begin{prints}
+less than nothing a few whole dozens many
+\end{prints}
 
 On an |enum|, the subject of Chapter 6, |match| is more powerful. There the patterns take the value apart, and they must cover every case. Options are
 enums, which is why the compiler insists on both |Some| and |None|.
@@ -242,17 +263,16 @@ The things can be
 \item a range of integers, |a..b| without its end or |a..=b| with it,
 \item a text, which gives its characters,
 \item an array, a slice or a |Vec|, which give their items,
+\item a |Map|, which gives its keys and values, |for key, value in map|,
 \item anything that implements the trait |Iter|, which Chapter 6 explains.
 \end{itemize}
 
 The two ends of a range are evaluated once, before the first round. Changing a variable in them during the loop has no effect on how often it runs. If the start is not less than the
-end, the loop does nothing. Ranges only count upwards, in steps of one. For anything else there is |while|:
+end, the loop does nothing. With |step| a range goes in larger steps, and with a minus sign after it, downwards:\index{step@\texttt{step}}
 
 \begin{body}
-mut i = 10;
-while i > 0 {
+for i in 10..0 step -3 {
     print(i);
-    i -= 3;
 }
 \end{body}
 \begin{prints}
@@ -262,7 +282,22 @@ while i > 0 {
 1
 \end{prints}
 
-The loop variable is a new variable in each round, and can't be assigned to.
+The loop variable is a new variable in each round, and can't be assigned to. If the position of each item is wanted as well, give two names, and the first will count from 0. If the items themselves are to be changed, write |mut| before the name. It then stands for the place in the list, and not for a copy:\index{for@\texttt{for}!with positions}\index{for@\texttt{for}!changing items}
+
+\begin{body}
+mut prices = Vec.from([300, 1250, 499]);
+for mut price in prices {
+    price += price / 10;
+}
+for i, price in prices {
+    print(i, price);
+}
+\end{body}
+\begin{prints}
+0 330
+1 1375
+2 548
+\end{prints}
 
 A loop can contain another. The sieve of Eratosthenes finds prime numbers by crossing out, for each prime, all of its multiples. What is never crossed out is prime:\index{sieve of Eratosthenes}
 
@@ -270,15 +305,13 @@ A loop can contain another. The sieve of Eratosthenes finds prime numbers by cro
 LIMIT = 50;
 
 func main() {
-    mut crossed = [false; 51];
+    mut crossed = [false; LIMIT + 1];
     mut line = String.new();
     for n in 2..=LIMIT {
         if !crossed[n] {
             line.push(f"{n} ");
-            mut multiple = n * n;
-            while multiple <= LIMIT {
+            for multiple in n * n..=LIMIT step n {
                 crossed[multiple] = true;
-                multiple += n;
             }
         }
     }
@@ -289,7 +322,7 @@ func main() {
 2 3 5 7 11 13 17 19 23 29 31 37 41 43 47
 \end{prints}
 
-The outer loop goes up by one and is a |for|. The inner goes up by |n| and has to be a |while|. It can start at |n * n|, since a smaller multiple of |n| has a smaller prime factor and has been crossed out already.
+The outer loop goes up by one, the inner by |n|. It can start at |n * n|, since a smaller multiple of |n| has a smaller prime factor and has been crossed out already. The length of an array has to be known when the program is compiled, and |LIMIT + 1| is, because |LIMIT| never changes.
 
 \begin{exercise}{goldbach}
 It is believed that every even number above 2 is the sum of two primes. Use the sieve to check this up to 10\,000, and print the number that can be written in the most ways.
@@ -336,16 +369,31 @@ for line in lines {
 }
 \end{plain}
 
-There is no |goto| and there are no labels, so a |break| can't leave two loops together. When that is needed, the usual answer is to make the loops a function of their own and |return| from
-it, and the function generally turns out to have a good name:
+There is no |goto|. To leave two loops together, give the outer one a name, and say it after the |break|. |continue| can name a loop too:\index{loop!with a name}
+
+\begin{body}
+rows: for a in 1..=9 {
+    for b in a..=9 {
+        if a * b == 42 {
+            print(a, "times", b);
+            break rows;
+        }
+    }
+}
+\end{body}
+\begin{prints}
+6 times 7
+\end{prints}
+
+Often it is better to make the loops a function of their own and |return| from it, and the function generally turns out to have a good name:
 
 \begin{program}
 // the first pair of items that adds up to sum
-func find_pair(items: []int, sum: int) -> Option[[int; 2]] {
+func find_pair(items: []int, sum: int) -> Option[(int, int)] {
     for i in 0..len(items) {
         for j in i + 1..len(items) {
             if items[i] + items[j] == sum {
-                return Some([items[i], items[j]]);
+                return Some((items[i], items[j]));
             }
         }
     }
@@ -354,14 +402,16 @@ func find_pair(items: []int, sum: int) -> Option[[int; 2]] {
 
 func main() {
     items = [4, 9, 1, 12, 7];
-    if let Some(pair) = find_pair(items[..], 19) {
-        print(pair[0], pair[1]);
+    if let Some((a, b)) = find_pair(items, 19) {
+        print(a, b);
     }
 }
 \end{program}
 \begin{prints}
 12 7
 \end{prints}
+
+The type |(int, int)| is a \emph{tuple}, two values together. The next chapter has more about it. And |items| is an array where a |[]int| is wanted, which means a slice of all of it.
 
 \section{Defer}\label{sec:defer}
 

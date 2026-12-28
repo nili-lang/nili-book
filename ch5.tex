@@ -116,7 +116,7 @@ print(a, b);
 one one more
 \end{prints}
 
-A |Vec| has |clone| if its items are plain. Copies of large things are expensive, and since they have to be written, they can be seen. If a program is slower than it should be, its |clone|s are a good place to look first.
+So do lists, maps, boxes, and structures and enums of your own. What they own is copied with them. Copies of large things are expensive, and since they have to be written, they can be seen. If a program is slower than it should be, its |clone|s are a good place to look first.
 
 \section{Lending}
 
@@ -175,30 +175,132 @@ Only a |mut| variable can be lent with |&mut|. And a function that got a thing a
 
 \section{The Rule}
 
-Now for the rule that the whole design rests on:\index{reference!rule}
+A reference is not an owner. It only looks at something that belongs to somebody else, and that is the great danger of references in other languages: they can outlive what they look at. The list is freed, or grows and moves to another place in memory, and somewhere a reference still points at where it was. So here is the rule that the whole design rests on:\index{reference!rule}
 
-\rulebox{A reference only lives for the call it is passed to.}
+\rulebox{A reference can't outlive what it looks at.}
 
-You can write |&x| as an argument of a call, and nowhere else. You can write |&T| as the type of a parameter, and nowhere else. A reference can't be assigned to a variable, put into a structure or a list, or returned:
+For a reference in a call there is little to do. The owner is the caller, who waits for the call to return. It can't go away in the meantime.
 
-%% error
+A reference can also be kept in a variable. That is useful when a place has a long name, or takes some work to find:\index{reference!in a variable}
+
 \begin{program}
+struct Player { name: String, hp: int }
+
 func main() {
-    s = String.from("hello");
-    r = &s;
+    mut team = Vec.from([
+        Player { name: String.from("ada"), hp: 10 },
+        Player { name: String.from("alan"), hp: 8 },
+    ]);
+    last = &mut team[len(team) - 1];
+    last.hp -= 5;
+    last.name.push(" the slow");
+    team.push(Player { name: String.from("grace"), hp: 9 });
+    print(team[1].name, team[1].hp, len(team));
 }
 \end{program}
 \begin{prints}
-main.nili:3:9: error: references can only be passed to functions, cannot keep &String
- 3 |     r = &s;
-   |         ^
-   = help: a reference only lives for the call it is passed to, keep the value itself or where to find it
+alan the slow 3 3
 \end{prints}
 
-What do we get for this restriction? The great danger of references in other languages is that they outlive what they refer to: the list is freed, and somewhere a reference still points at where it was. In Nili, the owner is the caller, who is waiting for the call to return. It can't
-go away during the call. And after the call there is no reference left. So a reference always refers to something that exists, and there is nothing to prove and nothing to write down about how long things live.
+The position is worked out once, in the line where the reference is made. After that, |last| is another name for that one player. The |push| is allowed, although it may move the whole list to a larger piece of memory, because |last| isn't used any more after it. There is no need to give a reference back. It is over when it has been used for the last time.
 
-You may ask whether a language in which no reference can be kept is not badly handicapped. It is a real restriction, and Section \ref{sec:without} shows what to do instead. But consider how much works as it is. Every function that inspects or modifies something, and that is most functions, needs a reference for exactly the time of the call.
+And if it \emph{is} used again, the program does not compile:
+
+%% error
+\begin{program}
+struct Player { name: String, hp: int }
+
+func main() {
+    mut team = Vec.from([Player { name: String.from("ada"), hp: 10 }]);
+    first = &mut team[0];
+    team.clear();
+    first.hp -= 5;
+}
+\end{program}
+\begin{prints}
+main.nili:7:5: error: 'first' looks into 'team', which was used on line 6
+ 7 |     first.hp -= 5;
+   |     ^
+   = help: use 'first' before that, or make a new reference after it
+\end{prints}
+
+The message names the reference, what it looks into, and the line that put an end to it. A reference made with |&| ends when what it looks into is changed or moved. One made with |&mut| ends even when that is only read, for as long as somebody may change a thing through one name, nobody else should look at it through another.
+
+It is always the whole variable that counts. A reference to |game.players[0]| is over when |game.score| changes, though the two have nothing to do with each other. That is stricter than it would have to be, and simple enough to keep in one's head.
+
+Slices are references too. |part = names[1..3]| looks into |names| and follows the same rule.\index{slice!in a variable}
+
+\section{Giving Back References}
+
+A function can return a reference, and so find a thing for its caller without copying it:\index{reference!returning}
+
+\begin{program}
+struct Player { name: String, hp: int }
+
+func strongest(team: &mut Vec[Player]) -> &mut Player {
+    mut at = 0;
+    for i, p in team {
+        if p.hp > team[at].hp {
+            at = i;
+        }
+    }
+    return &mut team[at];
+}
+
+func find(team: &Vec[Player], name: str) -> Option[&Player] {
+    for p in team {
+        if p.name == name {
+            return Some(p);
+        }
+    }
+    return None;
+}
+
+func main() {
+    mut team = Vec.from([
+        Player { name: String.from("ada"), hp: 10 },
+        Player { name: String.from("alan"), hp: 8 },
+    ]);
+    strongest(&mut team).hp += 1;
+    if let Some(p) = find(&team, "ada") {
+        print(p.name, p.hp);
+    }
+    print(find(&team, "bob").is_none());
+}
+\end{program}
+\begin{prints}
+ada 11
+true
+\end{prints}
+
+What does the result of |strongest| look into? The caller has to know, or it could not tell when the reference is over. Rust lets the programmer write it down, and has a notation for it. Nili has a fixed answer. What a method returns looks into |self|. What any other function returns looks into \emph{all} the references it was given, except those that could not hold such a thing at all, as the text |name| can't hold a |Player|. So until |p| has been used for the last time, |team| can't change.
+
+And the function itself may only return what it was lent. A thing of its own is gone when it returns:
+
+%% error
+\begin{program}
+func longest(words: &Vec[String]) -> &String {
+    best = String.from("none");
+    return &best;
+}
+
+func main() {
+    words = Vec.from([String.from("sea")]);
+    print(longest(&words));
+}
+\end{program}
+\begin{prints}
+main.nili:3:12: error: cannot return a reference to something that ends with this function
+ 3 |     return &best;
+   |            ^
+   = help: only what a & parameter looks at can be given back, or return the value itself
+\end{prints}
+
+\section{What Can't Hold a Reference}
+
+A reference, or an |Option| of one, can be in a variable, a parameter or a result, and nowhere else. It can't be put into a structure, a list or a map. This is where Nili stops, on purpose. A structure can go anywhere, so with references in structures the compiler could no longer see on its own what looks into what. The programmer would have to write it down, in every type and every function that touches it.
+
+It is a real restriction, and Section \ref{sec:without} shows what to do instead. But consider how much works as it is. Every function that inspects, modifies or finds something, and that is most functions, can do so without a copy and without a word about how long things live.
 
 \section{One Call at a Time}
 
@@ -226,7 +328,7 @@ main.nili:9:24: error: cannot borrow 'v' as mutable while it is also borrowed
 
 If this were allowed, the loop would go through a list that grows while it runs. Worse, when a list outgrows its memory it moves to a larger piece, and the loop would go on reading the old one, which has been freed.
 
-So within one call a value can be lent with |&mut| once, or with |&| any number of times, but not both.\index{borrow checking} One can change it, or many can look at it. Since references live for a single call, the compiler only has to look at one call at a time to make sure, and its messages point at the very argument.
+So within one call a value can be lent with |&mut| once, or with |&| any number of times, but not both.\index{borrow checking} One can change it, or many can look at it.
 
 To append a list to itself, make a copy of it first, and then there are two things. That is not an evasion, it is what the operation means.
 
@@ -288,7 +390,7 @@ true false
 apple
 \end{prints}
 
-But unlike a reference, a |str| \emph{can} be kept in variables and structures, since the literals it usually stands for live as long as the program. What if a function did that with a |str| that was really a lent |String|? The compiler finds out which functions keep their |str|
+But unlike a reference, a |str| \emph{can} be kept in structures and lists, since the literals it usually stands for live as long as the program. What if a function did that with a |str| that was really a lent |String|? The compiler finds out which functions keep their |str|
 arguments. To those a |String| is not lent:
 
 %% error
@@ -333,7 +435,7 @@ main.nili:3:18: error: cannot move String out of here, it owns memory
    = help: take the item out with remove(i) or pop(), or keep a copy with .clone()
 \end{prints}
 
-There are several right ways, depending on what is meant. To take an item out, so that the list gets shorter, use |remove| or |pop|. To get a copy, use |clone|. To exchange items, there is |swap|. To just look, use |names[0]| directly wherever it is needed:
+There are several right ways, depending on what is meant. To take an item out, so that the list gets shorter, use |remove| or |pop|. To get a copy, use |clone|. To exchange items, there is |swap|. To just look, use |names[0]| directly wherever it is needed, or keep a reference, |first = &names[0];|:
 
 \begin{body}
 mut names = Vec.from([String.from("ada"), String.from("alan"), String.from("grace")]);
@@ -366,7 +468,7 @@ main.nili:5:13: error: cannot change or move 'names' while a for loop goes over 
    = help: the loop lends each item, note what to change and do it after the loop
 \end{prints}
 
-In some languages this loop runs for ever, in others it crashes, and in a few it throws an exception. To change a list while going through it, use positions:
+In some languages this loop runs for ever, in others it crashes, and in a few it throws an exception. To change the items themselves there is |for mut name in names|, from Chapter 3. To add or remove some while going through the list, use positions:
 
 \begin{program}
 // removes every empty line
@@ -403,7 +505,7 @@ In other languages you would at times keep a reference in a structure. In Nili, 
 
 \emph{The value itself.} Often the reference was only there to save a copy, and it turns out that the structure can be the owner.
 
-\emph{A position.} If the things live in a list, remember the index instead of a reference.\index{index instead of reference} This suits everything with many connections, like graphs, trees that know their parents, or an employee who has a manager who is also an employee:
+\emph{A position.} If the things live in a list, remember the index instead of a reference.\index{index instead of reference} This suits everything that grows and has many connections, like an employee who has a manager who is also an employee:
 
 \begin{program}
 struct Person { name: String, boss: Option[int] }
@@ -445,9 +547,42 @@ grace < alan < ada
 An index is a plain number and can be copied and stored without any ceremony. It stays right when the list grows and moves to other memory, where a reference would have gone bad. And if it is ever wrong, you get a panic with a line number and not a mysterious crash. The compiler of Nili is written in this style throughout:
 its syntax trees, types and symbols are all lists, and refer to each other by position.
 
-There is one thing to watch. If items are removed from the middle, the positions after it shift. Either don't remove, and mark items as unused, or use a |Map| with a key that never changes.
+There is one thing to watch. If items are removed from the middle, the positions after it shift. A position that somebody has kept then leads to the wrong item. That is not dangerous for the memory of the program, but it is a mistake that no message points at. So when things come \emph{and go}, use the third way.
 
-\emph{A key.} In a |Map|, things are found by name or number. Store the key.
+\emph{A key.} In a |Map|, things are found by name or number. Store the key. And for things that have no natural name, the library has |std.pool|. A |Pool| owns its items and gives a key for each of them. The key is a small plain value that can be kept anywhere. When the item is removed, its key finds nothing, even when a new item has taken the place:\index{std.pool@\texttt{std.pool}}\index{Pool@\texttt{Pool}}
+
+\begin{program}
+import std.pool;
+
+struct Fish { name: String, friend: Option[pool.Key] }
+
+func main() {
+    mut sea: pool.Pool[Fish] = pool.new();
+    ada = sea.add(Fish { name: String.from("ada"), friend: None });
+    bo = sea.add(Fish { name: String.from("bo"), friend: Some(ada) });
+
+    if let Some(fish) = sea.get_mut(ada) {
+        fish.friend = Some(bo);
+        fish.name.push(" the seal");
+    }
+    for fish in sea.values() {
+        if let Some(friend) = sea.get(fish.friend.unwrap()) {
+            print(fish.name, "swims with", friend.name);
+        }
+    }
+
+    sea.remove(ada);
+    sea.add(Fish { name: String.from("cy"), friend: None });
+    print(sea.contains(ada), sea.get(bo).unwrap().friend == Some(ada));
+}
+\end{program}
+\begin{prints}
+ada the seal swims with bo
+bo swims with ada the seal
+false true
+\end{prints}
+
+|get| gives an |Option[&Fish]|, and |get_mut| an |Option[&mut Fish]|. That |bo| still has the key of a friend who is gone does no harm. Whoever uses it gets |None| and has to decide what that means, which is the question a dangling reference never asks.
 
 The advantages of this are not only of the negative kind. Data made of values and numbers can be printed, compared, copied and written to a file, and one glance at a structure's definition shows what it owns.
 
@@ -525,6 +660,33 @@ If you want something freed early, put it in a block of its own, or assign an em
 }                           // data is gone from here on
 \end{plain}
 
+Memory is not the only thing that has to be given back. A structure that stands for an open connection or a lock can have a method |drop|, which runs by itself when the value goes away:\index{Drop@\texttt{Drop}}
+
+\begin{program}
+struct Door { name: str }
+
+impl Drop for Door {
+    func drop(mut self) { print("closing", self.name); }
+}
+
+func main() {
+    front = Door { name: "front" };
+    {
+        back = Door { name: "back" };
+        print("inside");
+    }
+    print("leaving");
+}
+\end{program}
+\begin{prints}
+inside
+closing back
+leaving
+closing front
+\end{prints}
+
+A structure with a |Drop| is owned like a |String|, even if it holds nothing but numbers. It moves and can't be copied, so it is closed exactly once.
+
 When a program ends through a panic nothing is freed; the operating system takes all the memory back.
 
 \section{Summary}
@@ -534,10 +696,12 @@ Everything in this chapter can be put on a small card.
 \begin{itemize}
 \item |String|, |Vec|, |Map|, |Box| and what contains them have one owner. Everything else is copied.
 \item Assigning, passing, returning or storing a value moves it. After that the old name is empty.
-\item |&x| lends a value to look at, |&mut x| to change, for one call.
+\item |&x| lends a value to look at, |&mut x| to change.
+\item A reference can't outlive what it looks at, and is over when that changes.
+\item What a function returns looks into |self|, or else into all the references it was given.
 \item In one call, a value is lent once to change, or many times to look at.
 \item What sits in a list is taken out with |remove|, |pop| or |swap|, or copied with |clone|.
-\item Store values, positions or keys. Never references.
+\item In structures and lists, store values, positions or keys. Never references.
 \end{itemize}
 
 The compiler checks all of it. At first it will seem to find fault with a great deal. Usually there is a real question behind the complaint, ``who is responsible for this now?'', and once it has an answer, the program is often not only correct but also clearer.

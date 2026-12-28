@@ -25,7 +25,7 @@ print(t.hour, t.minute, t == noon);
 11 55 false
 \end{prints}
 
-A field is reached with a dot. It can be changed if the variable is |mut|. There is no such thing as a field that was forgotten, for leaving one out is an error:
+A field is reached with a dot. It can be changed if the variable is |mut|. There is no such thing as a field that was forgotten. Leaving one out is an error, unless the structure gives it a default value:
 
 %% error
 \begin{program}
@@ -40,6 +40,22 @@ func main() {
 main.nili:4:9: error: missing field 'minute' in Time
  4 |     t = Time { hour: 9 };
    |         ^
+\end{prints}
+
+Default values stand in the structure, |minute: int = 0|. Two short forms save some writing. When a variable has the name of the field, the name is enough, and |..other| takes all remaining fields from another value:\index{struct@\texttt{struct}!default values}
+
+\begin{body}
+struct Style { size: int = 12, bold: bool = false, colour: str = "black" }
+
+size = 18;
+title = Style { size, bold: true };
+warning = Style { colour: "red", ..title };
+print(title);
+print(warning);
+\end{body}
+\begin{prints}
+Style { size: 18, bold: true, colour: "black" }
+Style { size: 18, bold: true, colour: "red" }
 \end{prints}
 
 The type of a field can be another structure. A meeting has a title, a start and an end:
@@ -124,7 +140,7 @@ none & isn't called on a value, but on the type: |Time.new(...)| \\
 
 These are the same three ways as for other parameters, and the same rules hold. The name |new| is not special. It is what people call the function that makes a value.
 
-|Time.new| accepts any number of minutes, also a negative one or more than a day has, and always gives a proper time. The other functions get their times from it and can rely on that. It is good to have one place where a promise about a structure is made, so that there is one place to look when it is broken.
+|Time.new| accepts any number of minutes, also a negative one or more than a day has, and always gives a proper time. The other functions get their times from it and can rely on that. It is good to have one place where a promise about a structure is made, so that there is one place to look when it is broken. In a module, the word |private| before a field makes sure of it: other files can then neither change the field nor make the structure without |new|.\index{private@\texttt{private}}
 
 Two meetings overlap if each starts before the other ends. This short test covers every case, also that one lies within the other. And since it uses |<| and not |<=|, a meeting may begin at the minute the last one ends.
 
@@ -305,6 +321,53 @@ the radius of a rectangle.
 C has unions for this, and leaves it to the programmer to remember which member is valid. An enum is a union that remembers by itself.
 
 By now it will be clear that |Option| and |Result| are nothing magical. They are ordinary enums, except that |Some|, |None|, |Ok| and |Err| can be written without the type in front.
+
+\subsection{Patterns in Patterns}
+
+A pattern can contain others, to any depth, and structures and tuples have patterns too. This says in a few lines what would take a chain of tests:\index{pattern}
+
+\begin{program}
+struct Point { x: int, y: int }
+
+enum Event {
+    Key(char),
+    Click(Point, int),      // where, and how many times
+    Closed,
+}
+
+func explain(e: &Event) -> String {
+    return match e {
+        Event.Key('q') | Event.Closed => String.from("goodbye"),
+        Event.Key(c) => f"typed {c}",
+        Event.Click(Point { x: 0, .. }, _) => String.from("the left edge"),
+        Event.Click(Point { x, y }, n) if n > 1 => f"{n} clicks at {x}, {y}",
+        Event.Click(_, _) => String.from("a click"),
+    };
+}
+
+func main() {
+    for e in [Event.Key('a'), Event.Click(Point { x: 0, y: 5 }, 1),
+              Event.Click(Point { x: 3, y: 5 }, 2), Event.Closed] {
+        print(explain(&e));
+    }
+}
+\end{program}
+\begin{prints}
+typed a
+the left edge
+2 clicks at 3, 5
+goodbye
+\end{prints}
+
+In the pattern of a structure, a field's name alone gives the value that name, and |..| leaves out the rest. All sides of a \Verb!|! must give the same names. The compiler still checks that no case is left out. An arm with an |if| doesn't count for that, since it may not apply.
+
+A tuple or structure can be taken apart in a |let|, |let Point { x, y } = p;|. A pattern that may not fit needs an |else| there, which has to leave:\index{let@\texttt{let}!with \texttt{else}}
+
+\begin{plain}
+let Some(line) = read_line() else { return; };
+\end{plain}
+
+\noindent What follows can use |line| without being indented any further.
 
 \section{A Calculator with Parentheses}
 
@@ -694,11 +757,49 @@ main.nili:15:18: error: Point does not implement Ord, which T needs here
 
 Numbers, characters and text are |Ord|. A point isn't, for who is to say which of two points is the smaller?
 
-A trait is not a type. A |Vec| can't hold a mixture of ``anything that is a |Shape|''. If the kinds are known, an enum does that, and it is often the better design anyway.
+A trait can give a method a body. Types that are content with it don't have to write their own, and those that aren't replace it. A trait may also ask for another, as |trait Loud: Shape| does, and its bodies can then use the methods of both.\index{trait@\texttt{trait}!default methods}
+
+\subsection{A Trait as a Type}
+
+|describe| is made separately for each type it is used with. That doesn't help when a list is to hold squares and triangles together. For this the trait itself can be used as a type. A |Shape| holds a value of any type that is one:\index{trait@\texttt{trait}!as a type}
+
+\begin{program}
+trait Shape {
+    func area(&self) -> float;
+    func label(&self) -> String { return f"area {self.area():.1}"; }
+}
+
+struct Square { side: float }
+struct Triangle { base: float, height: float }
+
+impl Shape for Square {
+    func area(&self) -> float { return self.side * self.side; }
+}
+
+impl Shape for Triangle {
+    func area(&self) -> float { return self.base * self.height / 2.0; }
+    func label(&self) -> String { return f"triangle, {self.base} wide"; }
+}
+
+func main() {
+    mut shapes: Vec[Shape] = Vec.new();
+    shapes.push(Square { side: 3.0 });
+    shapes.push(Triangle { base: 3.0, height: 1.0 });
+    for s in shapes {
+        print(s.label());
+    }
+}
+\end{program}
+\begin{prints}
+area 9.0
+triangle, 3.0 wide
+\end{prints}
+
+Behind it is an enum with a variant for each of the types, which the compiler writes for you. So nothing has to be put in a box, and a |match| can ask which one it is, with |Shape.Square(s)|. If the kinds are few and belong together, writing the enum yourself is often the better design. A trait is better when new kinds will be added in other places.
 
 \section{The Traits of the Language}
 
-Four traits are known to the compiler, and tie your types to its operators and statements.
+Some traits are known to the compiler, and tie your types to its operators and statements. |Drop| was in the last chapter. Here are the others.
 
 Much works without them. |print| and f strings show a structure, an enum or a list the way it would be written in a program, which is all one needs while looking for a mistake:
 
@@ -764,7 +865,48 @@ true [  1969-07-20]
 
 Without an |Eq|, |==| compares all fields, which is usually right. Write one when two values can be the same without being alike, such as texts that differ only in capitals.
 
-The fourth trait, |Iter|, makes a type usable in a |for| loop.\index{Iter@\texttt{Iter}} It has one method, |next|, that gives the next thing, or |None| at the end:
+The arithmetic operators have traits too, |Add|, |Sub|, |Mul|, |Div| and |Rem|, and |Index| is for brackets:\index{operators!for your own types}\index{Add@\texttt{Add}}\index{Index@\texttt{Index}}
+
+\begin{program}
+struct Vector { x: float, y: float }
+
+impl Add for Vector {
+    func add(&self, other: &Vector) -> Vector {
+        return Vector { x: self.x + other.x, y: self.y + other.y };
+    }
+}
+
+impl Mul for Vector {
+    func mul(&self, by: float) -> Vector {
+        return Vector { x: self.x * by, y: self.y * by };
+    }
+}
+
+struct Board { width: int, cells: Vec[char] }
+
+impl Index for Board {
+    func at(&self, p: (int, int)) -> char { return self.cells[p.1 * self.width + p.0]; }
+    func set(mut self, p: (int, int), c: char) { self.cells[p.1 * self.width + p.0] = c; }
+}
+
+func main() {
+    mut v = Vector { x: 1.0, y: 2.0 } + Vector { x: 3.0, y: 0.5 } * 2.0;
+    v += v;
+    print(v);
+
+    mut board = Board { width: 3, cells: Vec.from(['.'; 9]) };
+    board[(1, 2)] = 'x';
+    print(board[(1, 2)], board[(0, 0)]);
+}
+\end{program}
+\begin{prints}
+Vector { x: 14.0, y: 6.0 }
+x .
+\end{prints}
+
+The type on the left decides, and the one on the right can be another, as in |Mul|. Both sides are only lent, so |a + b| leaves |a| and |b| where they are. Give a type an operator only if everybody will guess what it does. For anything else there are names.
+
+The trait |Iter| makes a type usable in a |for| loop.\index{Iter@\texttt{Iter}} It has one method, |next|, that gives the next thing, or |None| at the end:
 
 \begin{program}
 // n, n/2 or 3n+1, and so on until 1
@@ -803,11 +945,11 @@ Nobody knows whether this sequence ends for every starting number, though it has
 The |for| loop takes the |Collatz| and calls its |next| again and again. The state that a loop would keep in variables is in the structure instead, so the loop that uses the numbers and the code that makes them are apart.
 
 \begin{exercise}{steps}
-Write a |range(from, to, step)| for |for| loops that also counts downwards.
+Write a |range(from, to, step)| for |for| loops that also counts downwards, without using |step| ranges.
 \end{exercise}
 
 \begin{exercise}{fraction}
-Write a structure |Fraction| with methods |add|, |sub|, |mul| and |div|, that is always kept in lowest terms. Give it |Show| and |Ord|. How can |cmp| avoid an overflow?
+Write a structure |Fraction| with the operators |+|, |-|, |*| and |/|, that is always kept in lowest terms. Give it |Show| and |Ord|. How can |cmp| avoid an overflow?
 \end{exercise}
 
 \section{Other Names for Types}

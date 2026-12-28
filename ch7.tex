@@ -121,7 +121,7 @@ match number_below(parts[0], 24) {
 
 After an |Ok|, its value is the value of the expression, and the function goes on. After an |Err|, the function returns that error at once. The body of |minutes| thus reads like a program in which nothing fails, and yet each place that can fail is marked with a character that the eye can find.
 
-The |?| also works on options, and returns |None|. The function it is in must return the same kind of thing:
+The |?| also works on options, and returns |None|. An option has no message to pass on, so it doesn't fit into a function that returns a |Result|:
 
 %% error
 \begin{program}
@@ -138,9 +138,28 @@ func main() {
 main.nili:2:24: error: ? on an Option needs the function to return an Option
  2 |     n = parse_int(text)?;
    |                        ^
+   = help: say what the error is when there is none: `x.ok_or("why")?`
 \end{prints}
 
-\noindent |parse_int| gives an option, which has no message to pass on. That is a good question by the compiler: what \emph{should} the message be? Write a |match|, as |number_below| does, and say it.
+\noindent That is a good question by the compiler: what \emph{should} the message be? The method |ok_or| turns an option into a result by adding it:\index{ok or@\texttt{ok\_or}}
+
+\begin{program}
+func half(text: str) -> Result[int, String] {
+    n = parse_int(text).ok_or(f"'{text}' is not a number")?;
+    return Ok(n / 2);
+}
+
+func main() {
+    print(half("10"), half("ten"));
+}
+\end{program}
+\begin{prints}
+Ok(5) Err("'ten' is not a number")
+\end{prints}
+
+An error of one type can also pass through a function that returns another. If the function's error is a |String|, the |?| writes the error out as |print| would. If it is an enum that has exactly one variant for the type of the error, the |?| puts it in there.
+
+Options and results have more methods. |map(f)| changes the value inside, if there is one, and |map_err(f)| the error. |and_then(f)| goes on with a step that can fail as well, |or(other)| tries something else, and |expect("why")| is an |unwrap| with a message.
 
 \section{Errors as Enums}
 
@@ -203,7 +222,7 @@ a loan of 20 would help
 no account 'bob'
 \end{prints}
 
-Patterns don't go into each other, so there is a |match| for the result, and inside it an |if let| for the error. With the |Show|, errors can be printed as easily as text. The caller may look into them, or not.
+The caller could also match on |Err(AccountError.TooLittle(n))| directly, since patterns go into each other. With the |Show|, errors can be printed as easily as text. The caller may look into them, or not.
 
 \section{Taking Things Back}
 
@@ -294,7 +313,7 @@ func main() {
 panic at main.nili:6:16: division by zero
 \end{prints}
 
-These cause a panic: an overflow, a division by zero, an index or slice outside its list, a key that isn't in a map, |unwrap| on nothing, a conversion to a |char| or enum that has no such value, and |panic("...")| or an |assert| that is false in the program itself.
+These cause a panic: an overflow, a division by zero, an index or slice outside its list, a key that isn't in a map, |unwrap| on nothing, a conversion to a |char| or enum that has no such value, a recursion so deep that the stack is full, and |panic("...")| or an |assert| that is false in the program itself. For code that isn't written yet there is |todo()|, and for a place that can't be reached |unreachable()|. Both are panics.\index{todo@\texttt{todo}}
 
 A panic can't be caught. It would be wrong to go on: something has just proved to be different from what the program assumed, and nobody knows what else is. It is far better to stop at the first sign than to write wrong numbers into a file for a year. In C, the same mistakes often don't stop the program, and that is worse.
 
@@ -338,14 +357,12 @@ A recording is only written when the program panics. A program that ends normall
 
 \section{Errors at the Top}
 
-At some point an error has to be reported, usually in |main|. A command should write its complaints to the standard error output, so that they don't mix with its results, and should end with an exit code that isn't 0:\index{standard error}
+At some point an error has to be reported, usually in |main|. A command should write its complaints to the standard error output, so that they don't mix with its results, and should end with an exit code that isn't 0. |eprint| is the |print| for that:\index{standard error}\index{eprint@\texttt{eprint}}
 
 %% args missing.txt
 %% exit 1
 \begin{program}
 // prints files one after another, like cat
-
-import std.os;
 
 func show_files() -> Result[int, String] {
     for i in 1..arg_count() {
@@ -357,7 +374,7 @@ func show_files() -> Result[int, String] {
 
 func main() -> int {
     if let Err(message) = show_files() {
-        os.eprint(f"show: {message}");
+        eprint("show:", message);
         return 1;
     }
     return 0;
@@ -421,7 +438,7 @@ The exit code is 1 when a test failed, so a script can stop there. When it is a 
 return max(min(a, b), min(max(a, b), c));
 \end{plain}
 
-A file with a |main| can hold tests too, and |nili test| leaves the |main| alone. While working on one function it is enough to run its tests: |nili test median.nili equal| runs those with |equal| in their names. A test that takes longer than ten seconds is stopped and counts as failed. With |--json|, the results come out in a form that other programs can read; |nili check --json| does the same for the errors of the compiler.
+A file with a |main| can hold tests too, and |nili test| leaves the |main| alone. In a project, |nili test| without a file runs the tests of all its files, and those of a |tests.nili| next to the main file. While working on one function it is enough to run its tests: |nili test median.nili equal| runs those with |equal| in their names. A test that takes longer than ten seconds is stopped and counts as failed. With |--json|, the results come out in a form that other programs can read; |nili check --json| does the same for the errors of the compiler.
 
 \begin{exercise}{testfirst}
 Write the tests for a function |roman(n: int) -> String|, which writes a number in Roman numerals, before writing the function. Which numbers must the tests try?
@@ -429,7 +446,7 @@ Write the tests for a function |roman(n: int) -> String|, which writes a number 
 
 \section{Warnings}
 
-Some mistakes don't stop a program from working, but they are mistakes all the same. The compiler warns about three of them:\index{warning}
+Some mistakes don't stop a program from working, but they are mistakes all the same. The compiler warns about four of them, and here are three:\index{warning}
 
 \begin{plain}
 func area(width: int, height: int) -> int {
@@ -455,6 +472,8 @@ w.nili:5:5: warning: unreachable code
 \end{plain}
 
 A variable that is never used is often a sign that the wrong one is used somewhere else. A |mut| that is not needed tells the reader to watch for changes that never come. And code after a |return| never runs, which is rarely what was meant. Warnings don't stop the build, but a program is not finished while it has them. A name that starts with an underscore is never called unused.
+
+The fourth warning is for a call that gives a |Result| which nobody looks at. Its error would get lost without a trace. If that is really all right, say so with |_ = save();|.
 
 \section{Watching a Program Run}
 
@@ -495,4 +514,4 @@ $1 = 21
 
 Here |gcd| has called itself three times before it reaches the line with the breakpoint. |next| goes on to the next line, |step| into a call, |continue| to the next breakpoint. The functions of a Nili program have |nili.| in front of their names in the debugger. A structure is printed with its fields. A string is an address and a length, so |print *s.ptr@s.len| shows the text of |s|. Use |-O0| for this: the optimizer moves code around and keeps variables in registers, and then the lines and variables no longer match what the debugger shows.
 
-A debugger is not the first tool to reach for. A |print| in the right place, or a test that pins the mistake down, is often quicker, and stays useful after the bug is fixed.
+A debugger is not the first tool to reach for. |dbg(x)| shows the value of |x| on the standard error output, with the line it stands in, and gives |x| back. So it can be put around any part of an expression without changing what the program does.\index{dbg@\texttt{dbg}} One of these in the right place, or a test that pins the mistake down, is often quicker, and stays useful after the bug is fixed.

@@ -13,7 +13,7 @@ ikwid {
 }
 \end{plain}
 
-There are five such things: calling a C function, making a |String| from a C string, asking for the address inside a |Vec| or |String|, reading or writing through a raw pointer, and inline assembly. Nothing else changes inside of the block. Types are checked, ownership holds, and an index out of range is still a panic.
+There are few such things: calling a C function, making text or a slice from an address, asking for the address inside a |Vec| or |String|, reading or writing through a raw pointer, using a field of a |union|, and inline assembly. Nothing else changes inside of the block. Types are checked, ownership holds, and an index out of range is still a panic.
 
 A whole function can be marked instead, |ikwid func|. Its body is one big |ikwid| block, and callers need no mark of their own. So the word doesn't spread through the program. It stays where the responsibility is.
 
@@ -81,9 +81,9 @@ func main() {
 4 true
 \end{prints}
 
-The compiler believes the declaration. If it doesn't agree with the real C function, the program does something strange, so copy it with care. An |int| of C has 32 bits and is an |i32| here, a |long| on Linux is an |i64|, and a |size_t| is a |u64| or |uint|.
+The compiler believes the declaration. If it doesn't agree with the real C function, the program does something strange, so copy it with care. An |int| of C has 32 bits and is an |i32| here, a |long| is a |c_long|, which has the size it has on each system, and a |size_t| is a |uint|.
 
-An extern function can take and return numbers, |bool|, |char| and raw pointers. It can also take a |str|. C wants its strings to end with a zero byte, and Nili's don't have one, so a copy with a zero at the end is made for the time of the call. In the other direction a C string comes back as a |*u8|. The function |from_c| makes a |String| of it:\index{from c@\texttt{from\_c}}
+An extern function can take and return numbers, |bool|, |char|, raw pointers and structures of these. A structure must have the fields that the one in C has, in the same order. If the C function takes any number of arguments, like |printf|, the declaration ends with |...|. A function can also take a |str|. C wants its strings to end with a zero byte, and Nili's don't have one, so a copy with a zero at the end is made for the time of the call. In the other direction a C string comes back as a |*u8|. The function |from_c| makes a |String| of it:\index{from c@\texttt{from\_c}}
 
 \begin{program}
 extern func getenv(name: str) -> *u8;
@@ -114,14 +114,18 @@ The C library itself is always at hand. Other libraries are named when the progr
 \begin{plain}
 nili build app.nili -o app -lsqlite3
 nili build app.nili -o app helpers.o
+nili build app.nili -o app helpers.c
 \end{plain}
+
+\noindent In a project they go into the |link| list of |nili.toml|. A |.c| file is handed to the C compiler first.
 
 \subsection{Being Called from C}
 
 An |extern func| \emph{with} a body goes the other way. It is written in Nili and C can call it by its name. The C function |qsort| sorts anything, if it is given a function that compares two items:\index{qsort@\texttt{qsort}}
 
 \begin{program}
-extern func qsort(base: *int, count: uint, size: uint, compare: uint);
+extern func qsort(base: *int, count: uint, size: uint,
+                  compare: extern func(*int, *int) -> i32);
 
 extern func compare_ints(a: *int, b: *int) -> i32 {
     ikwid {
@@ -133,7 +137,7 @@ extern func compare_ints(a: *int, b: *int) -> i32 {
 
 func sort(v: &mut Vec[int]) {
     ikwid {
-        qsort(v.as_ptr(), uint(len(v)), size_of(int), uint(compare_ints));
+        qsort(v.as_ptr(), uint(len(v)), size_of(int), compare_ints);
     }
 }
 
@@ -147,7 +151,21 @@ func main() {
 7 19 42
 \end{prints}
 
-|v.as_ptr()| is the address of the first item, and |uint(compare_ints)| the address of the function. The address inside a list is good only as long as the list isn't changed, for it may move when it grows. Here C uses it and is done before anything else happens.
+The type |extern func(*int, *int) -> i32| is the address of a function that C can call, and the name of an |extern func| is a value of it. |v.as_ptr()| is the address of the first item. The address inside a list is good only as long as the list isn't changed, for it may move when it grows. Here C uses it and is done before anything else happens.
+
+\subsection{Whole Libraries}
+
+Copying declarations by hand is fine for three functions. A library like SQLite has hundreds, with structures and constants, and a single wrong field in one of them is enough for a crash that nobody can explain. |nili bind| reads the header files of the library and writes a module with all of it:\index{bind@\texttt{nili bind}}\index{C, whole libraries}
+
+\begin{plain}
+$ nili bind sqlite3.h
+\end{plain}
+
+This makes |sqlite3.nili|, and with |import sqlite3;| every function, structure, constant and variable of the header is there under its own name. A header that isn't in the directory is looked for where the C compiler looks. For the reading, |clang| has to be installed, but a program that uses the module doesn't need it.
+
+Little can't be translated: macros that take arguments, and functions that work with number types Nili doesn't have. The module lists them at its end, each with the reason. Everything in it needs an |ikwid| to be called, for the header doesn't say what C expects of its callers. So the good habit remains the same: write a small module around it, with safe functions for the part you use.
+
+In C, a |union| is a structure whose fields all lie in the same place, so only one of them is there at a time. Nili has them for the sake of such libraries, |struct Value union { whole: i64, part: float }|. In your own programs an enum does the same and knows which one it is.\index{union@\texttt{union}}
 
 \begin{exercise}{cstrings}
 Declare the C functions |fopen|, |fputs| and |fclose|, and write a structure |File| with the methods |open|, |write| and |close| around them. What can a user of your structure still do wrong?
@@ -189,6 +207,10 @@ ikwid func main() {
 Making and moving pointers is harmless, so only |read| and |write| need an |ikwid|. Both are \emph{volatile}: each is carried out, exactly once and in the order written.\index{volatile} The optimizer normally leaves out a write that is overwritten at once, and a read whose result it knows already. With a device behind the address, that would be wrong.
 
 If |p| points at a structure, |p.x| is a pointer to its field |x|. One writes |p.x.read()| and |p.x.write(5)|.
+
+For a whole stretch of memory, |slice_from(p, n)| makes a |[]T| of the |n| items at |p|, and |str_from(p, n)| a |str| of bytes. From then on the indexes are checked, against the |n| that you have promised. |p.copy_from(q, n)| copies |n| items at once.
+
+When several cores or an interrupt can change the same number, reading it, adding one and writing it back is not good enough, for somebody else may come in between. The \emph{atomic} methods do it in one step: |p.atomic_add(1)|, |p.atomic_swap(x)|, |p.atomic_cas(old, new)|, which writes only if |old| is still there, and a few more. In an ordinary program, the mutex of Chapter 8 is the better choice.\index{atomic operations}
 
 \subsection{The Layout of Structures}
 
@@ -668,7 +690,7 @@ hello from a kernel written in nili
 > echo hello, you
 hello, you
 > memory
-1048240 bytes free
+1048272 bytes free
 > dance
 dance: what is that?
 > history

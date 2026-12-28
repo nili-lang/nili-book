@@ -4,8 +4,8 @@
 
 Nili is a small, statically typed language that compiles to machine code. It was made around one question: how
 much of the safety of modern languages can be had without a garbage collector and without asking the programmer
-to write down how long things live? The answer Nili gives is a single rule, \emph{a reference only lives for the
-call it is passed to}, and most of the language follows from it.
+to write down how long things live? The answer Nili gives is a single rule, \emph{a reference can't outlive what it
+looks at}. The compiler checks it without being told anything, and most of the language follows from it.
 
 The result is a language in which ordinary programs read like ordinary programs. There are functions, loops,
 structures, lists and maps. Memory is freed by itself, at a moment that can be read off the page. An index past

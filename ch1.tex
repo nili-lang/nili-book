@@ -548,7 +548,7 @@ func main() {
 main.nili:1:6: error: missing return in function 'sign'
  1 | func sign(x: int) -> int {
    |      ^
-   = help: every path has to end in a return, a loop never counts as one
+   = help: every path has to end in a return, a panic or a `while true` without a break
 \end{prints}
 
 The order of functions in a file doesn't matter; |main| can call |digit_sum| although it comes later.
@@ -744,8 +744,9 @@ Again both sides say so. Nobody who reads the call |double_all(&mut v)| will be 
 The match in |vowels| shows two more things: a pattern can give several values separated by \Verb!|!, and |_| stands for
 everything else.
 
-Such a loan, a \emph{reference}, lasts for the call and no longer. It can't be put away in a variable or a list. That
-one restriction is what makes the rest of the language simple.
+Such a loan is called a \emph{reference}. It never gives trouble, because the compiler makes sure that it can't outlive the
+thing it refers to. In many languages that takes a garbage collector or a good deal of writing. Here it takes one rule, which
+is the subject of Chapter 5.
 
 \section{Structures}
 

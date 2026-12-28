@@ -8,7 +8,7 @@ These are solutions to most of the exercises, though rarely the only ones. All o
 With nothing it prints an empty line. Two texts come out with a blank between them. At each |\n| a new line begins, and the one at the end is still added.
 
 \solution{reverse-stone}
-Since ranges only go upwards, count upwards and subtract:
+Count upwards and subtract. A range with |step| works on integers only:
 \begin{body}
 for i in 0..=4 {
     time = 2.0 - float(i) * 0.5;
@@ -1141,16 +1141,28 @@ impl Fraction {
         g = if bottom < 0 { -math.gcd(top, bottom) } else { math.gcd(top, bottom) };
         return Fraction { top: top / g, bottom: bottom / g };
     }
+}
 
-    func add(&self, o: Fraction) -> Fraction {
+impl Add for Fraction {
+    func add(&self, o: &Fraction) -> Fraction {
         return Fraction.new(self.top * o.bottom + o.top * self.bottom, self.bottom * o.bottom);
     }
+}
 
-    func mul(&self, o: Fraction) -> Fraction {
+impl Sub for Fraction {
+    func sub(&self, o: &Fraction) -> Fraction {
+        return Fraction.new(self.top * o.bottom - o.top * self.bottom, self.bottom * o.bottom);
+    }
+}
+
+impl Mul for Fraction {
+    func mul(&self, o: &Fraction) -> Fraction {
         return Fraction.new(self.top * o.top, self.bottom * o.bottom);
     }
+}
 
-    func div(&self, o: Fraction) -> Fraction {
+impl Div for Fraction {
+    func div(&self, o: &Fraction) -> Fraction {
         return Fraction.new(self.top * o.bottom, self.bottom * o.top);
     }
 }
@@ -1172,11 +1184,11 @@ impl Ord for Fraction {
 func main() {
     half = Fraction.new(1, 2);
     third = Fraction.new(-2, -6);
-    print(half.add(third), half.mul(third), half.div(third), third < half);
+    print(half + third, half - third, half * third, half / third, third < half);
 }
 \end{program}
 \begin{prints}
-5/6 1/6 3/2 true
+5/6 1/6 1/6 3/2 true
 \end{prints}
 |new| is the only place where fractions are made, so all are in lowest terms. |cmp| can still overflow for very large numbers. To avoid it, compare the whole parts first, and if they are equal, the remainders turned upside down, as in Euclid's algorithm.
 
@@ -1590,7 +1602,7 @@ true
 true
 remember the milk
 \end{prints}
-A user can forget to call |close|. And because a |File| is a plain value, it can be copied, and used after it was closed, or closed twice. A field that owns memory, even an empty |String|, would make it a type that moves, and then |close(self)| really takes it away.
+A user can forget to call |close|. And because a |File| is a plain value, it can be copied, and used after it was closed, or closed twice. An |impl Drop for File|, as in Chapter 5, cures all of it: the file closes by itself, and a type with a |Drop| moves instead of being copied. This is how |std.fs| does it.
 
 \solution{heapcheck}
 \begin{plain}

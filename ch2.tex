@@ -98,6 +98,20 @@ A character is any character of Unicode, not only of the Latin alphabet: |'a'|, 
 
 A \emph{string constant} stands in double quotes and knows the same escapes. It can have any number of characters, so |"x"| is a text with one character in it and |""| one with none. Neither is a |char|.
 
+With an |r| in front, a string has no escapes, and every backslash is a backslash, which is handy for patterns and for file names on Windows: |r"C:\new"|. Text of several lines stands between groups of three quotes. The blanks that all its lines begin with are left out, so it can be indented like the program around it:\index{raw string}\index{string!of several lines}
+
+\begin{body}
+usage = """
+    usage: tool [options]
+      --all   "everything"
+    """;
+print(usage);
+\end{body}
+\begin{prints}
+usage: tool [options]
+  --all   "everything"
+\end{prints}
+
 There are two |bool| constants, |true| and |false|. A number is not a |bool| and a |bool| is not a number. |if n| is an error when |n| is an
 |int|; write |if n != 0| and say what you mean.
 
@@ -221,6 +235,16 @@ func main() {
 4263524703 35667883
 \end{prints}
 
+A program can also ask before it gets that far. Every integer has the methods |checked_add|, |checked_sub| and |checked_mul|, which give an option that is |None| when the result doesn't fit, and |saturating_add| and its two relatives, which stop at the limit. The limits themselves are |MAX| and |MIN| of the type:\index{checked arithmetic}\index{MAX@\texttt{MAX} and \texttt{MIN}}
+
+\begin{body}
+x: u8 = 250;
+print(x.checked_add(10), x.saturating_add(10), u8.MAX, int.MIN);
+\end{body}
+\begin{prints}
+None 255 255 -9223372036854775808
+\end{prints}
+
 Floating point numbers don't overflow in this sense. A |float| too large becomes infinity, |inf|, and an operation with no
 sensible result gives |nan|, \emph{not a number}. Dividing a |float| by zero is therefore not a panic.
 
@@ -338,7 +362,7 @@ NILI 0.3
 Text and numbers convert with functions, since the one direction may fail. |to_string(x)| gives any basic value as a |String|.
 |parse_int(s)| and |parse_float(s)| give an option.\index{parse int@\texttt{parse\_int}}\index{to string@\texttt{to\_string}}
 
-It is a good exercise to write such a function oneself. This one reads a number in any base up to 16:
+|parse_int(s, 16)| reads a number in another base. It is a good exercise to write such a function oneself. This one knows any base up to 16:
 
 \begin{program}
 // the value of one digit, -1 for what is not a digit
@@ -499,7 +523,7 @@ Sometimes one of two values is wanted, depending on a condition. An |if| can sta
 fee = if age < 18 { 0 } else { 12 };
 \end{plain}
 
-Between the braces stands a single expression without a semicolon. There has to be an |else|, or else there might be no value, and both must have the same type. Only the one that is chosen is evaluated.
+The value of a block is the expression at its end, the one without a semicolon. There may be statements before it. There has to be an |else|, or else there might be no value, and both sides must have the same type, unless one of them leaves with a |return|, a |break| or a panic. Only the one that is chosen is evaluated.
 
 It is at its best in the middle of something larger:
 
@@ -513,7 +537,23 @@ for n in [-3, 14] {
 14 degrees above zero
 \end{prints}
 
-An |else if| lets it choose among more than two. When there are many, a |match| is easier to read.
+An |else if| lets it choose among more than two. When there are many, a |match| is easier to read, and it can be a value in the same way. An arm that is a single expression needs no braces and ends with a comma:\index{match@\texttt{match}!as a value}
+
+\begin{body}
+for hour in [7, 13, 22] {
+    greeting = match hour {
+        0..12 => "good morning",
+        12..18 => "good afternoon",
+        _ => "good evening",
+    };
+    print(greeting);
+}
+\end{body}
+\begin{prints}
+good morning
+good afternoon
+good evening
+\end{prints}
 
 \section{Precedence and Order of Evaluation}
 
