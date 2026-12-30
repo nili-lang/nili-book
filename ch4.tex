@@ -646,7 +646,7 @@ hello, nili
 
 |nili get| also writes the commit that each tag stood for into |nili.lock|. A tag in git can be moved to another commit, by mistake or with bad intent, and then the code that a program builds with would change behind its back. When it finds a tag that has moved, |nili get| stops and says so, and the new code never gets used. Keep |nili.lock| with the program, in the same repository.
 
-Packages are kept once for all programs, in the cache directory of the user. A package that needs another package has to have that one listed in the |nili.toml| of the program as well.
+Packages are kept once for all programs, in the cache directory of the user. The packages that a package needs itself are fetched with it and stand in |nili.lock| too, but the program can only import those that its own |nili.toml| asks for.
 
 Most of the time nobody writes these lines by hand. There is a public list of packages, at |github.com/nili-lang/packages|. |nili search| looks through it, and |nili add| puts a package from it into |nili.toml| and fetches it, together with the packages that it needs:\index{add@\texttt{nili add}}\index{search@\texttt{nili search}}
 
@@ -657,7 +657,11 @@ $ nili add greet
 greet v1.2.0 3f2c9a1e...
 \end{plain}
 
-It takes the version that is on the list, which somebody has looked at. The same command later brings the package up to date, and |nili add greet@v1.1.0| goes back to an older one. A package that isn't on the list is added by its address, at its highest version tag. If anything goes wrong, |nili.toml| and |nili.lock| stay as they were. To put a package of your own on the list, give it a version tag and send a pull request with one small file. All of them can be looked through at |nili-lang.org/packages|.
+It takes the version that is on the list, which somebody has looked at. |nili add greet@v1.1.0| takes another one. |nili update| brings all packages up to date, but only to versions made for the same code: from 1.2 to 1.3, not to 2.0. |nili remove greet| takes one out again, and |nili tree| shows which package needs which.\index{update@\texttt{nili update}}\index{remove@\texttt{nili remove}}\index{tree@\texttt{nili tree}} A package that isn't on the list is added by its address, at its highest version tag. If anything goes wrong, |nili.toml| and |nili.lock| stay as they were. To put a package of your own on the list, give it a version tag and say |nili publish| with one sentence about it.\index{publish@\texttt{nili publish}} All of them can be looked through at |nili-lang.org/packages|.
+
+While a package and a program grow together, |nili add ../greet| takes the package from the directory next door, as it is at that moment.
+
+A repository can also hold a whole program. |nili install nili-dive| fetches one from the list, builds it, and puts it where the shell finds it. It says what the program can reach outside itself, and |nili uninstall| takes it away again.\index{install@\texttt{nili install}}
 
 Someone else's code can do whatever yours can. Chapter 9 shows how to find out what that is.
 

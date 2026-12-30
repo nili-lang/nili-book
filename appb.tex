@@ -567,7 +567,13 @@ nili -l file.nili                      show the LLVM code
 nili caps [--deny list] file.nili      what outside it the program reaches
 nili search [word]                     look through the list of packages
 nili add name[@version]                put a package into nili.toml
+nili remove name                       take it out again
+nili update [name]                     newer versions of the packages
+nili tree                              which package needs which
 nili get                               fetch the packages nili.toml lists
+nili install name                      build a program and keep it
+nili uninstall name                    take it away
+nili publish "what it is"              put your package on the list
 nili bind header.h                     a module from a C library's header
 nili replay recording file.nili        run it on what NILI_RECORD kept
 nili --version
