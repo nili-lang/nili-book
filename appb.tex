@@ -423,12 +423,14 @@ struct Response { status: int, body: String }
 
 listen(host: str, port: int, max_body: int = 10000000)
                                      -> Result[Server, String]
+listen_tls(host: str, port: int, certificate: str, key: str,
+           max_body: int = 10000000) -> Result[Server, String]
 decode(s: str) -> String             %20 and + turned back
 \end{plain}
 
-A |for| loop over a |Server| gives each |Request|. It has the fields |method|, |path|, |query|, |headers|, |body| and |peer|, |header(name)| and |param(name)|, both options, and is answered once, with |text(body)|, |html(body)|, |json(body)| or |reply(status, &headers, body)|. The server speaks no |https|.
+A |for| loop over a |Server| gives each |Request|. It has the fields |method|, |path|, |query|, |headers|, |body| and |peer|, |header(name)| and |param(name)|, both options, and is answered once, with |text(body)|, |html(body)|, |json(body)| or |reply(status, &headers, body)|. |listen_tls| takes the files of a certificate and its key as well and serves |https|.
 
-A header is written |"Name: value"|. Requests to |https| are made by the |curl| program, which has to be installed. Everything is handed to it through its standard input, so a key in a header never appears on a command line. |Err| means there was no answer; a 404 or a 500 is a |Response|.
+A header is written |"Name: value"|. Requests to |https| check the certificate of the server, with the TLS library of the system. |Err| means there was no answer; a 404 or a 500 is a |Response|.
 
 \section{\texttt{std.net}}
 
@@ -474,6 +476,7 @@ A |Match| has |start| and |end| in bytes, |text|, and |groups|, an |Option[Strin
 
 \begin{plain}
 sleep(ms: int)                now_ms() -> int       ms since 1970
+ticks() -> int                nanoseconds, only to measure with
 now() -> Time                 as the clocks here show it
 local(ms: int) -> Time        utc(ms: int) -> Time
 date(year: int, month: int, day: int) -> Time       midnight in UTC
@@ -501,7 +504,7 @@ hash.sha256(text: str) -> String                    in hexadecimal
 hash.sha256_bytes(data: &Vec[u8]) -> Vec[u8]
 \end{plain}
 
-SHA-256 is for telling whether two things are the same, and not for passwords.
+SHA-256 is for telling whether two things are the same, and not for passwords. To show that a message comes from somebody with the same key there is |hash.hmac_sha256(key, data)|.
 
 \section{\texttt{std.random}}
 
@@ -516,7 +519,7 @@ fraction() -> float                  0.0 up to below 1.0
 coin() -> bool
 \end{plain}
 
-The first two are functions of the module and the others methods of a |Random|. Not for secrets.
+The first two are functions of the module and the others methods of a |Random|. For secrets there is |std.secret|.
 
 \section{\texttt{std.thread}}
 
@@ -538,9 +541,121 @@ mutex(value: T) -> Mutex[T]
 rwlock(value: T) -> RwLock[T]
 \end{plain}
 
-These are for threads that live longer. |spawn| gives a |Task| with |join()|, which waits for the result, and |is_done()|. |start| is for a function that returns nothing. The data moves to the thread, and is all the function gets. A program that ends doesn't wait for its threads.
+These are for threads that live longer. |spawn| gives a |Task| with |join()|, which waits for the result, |try_join()|, which gives |None| if the thread panicked, and |is_done()|. |start| is for a function that returns nothing. The data moves to the thread, and is all the function gets. A program that ends doesn't wait for its threads.
 
 A |Sender| has |send(x) -> bool| and |close()|. A |Receiver| has |receive()|, which waits and is |None| when all is over, |try_receive()|, which doesn't wait, and can be gone through with |for|. A |Mutex| has |change(f)| and |get()|. An |RwLock| also has |look(f)|, which many threads can do at once. All four have |share()|, which makes another handle.
+
+\section{\texttt{std.websocket}}
+
+\begin{plain}
+accept(req: http.Request, any_origin: bool = false,
+       most: int = 10000000) -> Result[Socket, String]
+connect(link: str) -> Result[Socket, String]        ws:// or wss://
+
+receive() -> Result[Option[Message], String]
+send(text: str) -> Result[bool, String]
+send_bytes(bytes: &Vec[u8]) -> Result[bool, String]
+close(code: int = 1000, reason: str = "")
+sender() -> Sender
+\end{plain}
+
+A connection that stays open and takes messages both ways. |accept| turns the request of a browser into one, |connect| opens one. The rest are methods of a |Socket|. |receive| waits for a |Text| or |Bytes|, and is |None| when the other side is done. A |Sender| can be given to another thread.
+
+\section{\texttt{std.tls}}
+
+\begin{plain}
+connect(host: str, port: int) -> Result[net.Conn, String]
+listen(host: str, port: int, certificate: str, key: str)
+                                     -> Result[Listener, String]
+\end{plain}
+
+Connections as in |std.net| that nobody on the way can read. |std.http| and |std.websocket| use them by themselves.
+
+\section{\texttt{std.url}}
+
+\begin{plain}
+parse(link: str) -> Result[Url, String]
+encode(part: str) -> String          decode(part: str) -> Option[String]
+params(query: str) -> Vec[(String, String)]
+query(pairs: &Vec[(String, String)]) -> String
+\end{plain}
+
+A |Url| has |join(link)|, for a link found on that page, |params()| and |param(name)|.
+
+\section{\texttt{std.big} and \texttt{std.decimal}}
+
+\begin{plain}
+big.from(n: int) -> Int
+big.parse(digits: str, base: int = 10) -> Option[Int]
+decimal.from(n: int) -> Decimal
+decimal.parse(text: str) -> Option[Decimal]
+\end{plain}
+
+An |Int| is a whole number of any size, and a |Decimal| one with a point that is exact, for money. Both have the operators and comparisons of other numbers. An |Int| has |pow|, |sqrt|, |gcd|, |mod|, |pow_mod| and |text(base)|. A |Decimal| has |round(places)|, |divide(by, places)| and |split(parts)|, which shares a sum without losing a cent.
+
+\begin{program}
+import std.big;
+import std.decimal;
+
+func main() {
+    print(big.from(2).pow(100));
+    a = decimal.parse("0.1").unwrap();
+    b = decimal.parse("0.2").unwrap();
+    print(a + b, 0.1 + 0.2);
+    print(decimal.parse("100.00").unwrap().split(3));
+}
+\end{program}
+\begin{prints}
+1267650600228229401496703205376
+0.3 0.30000000000000004
+[33.34, 33.33, 33.33]
+\end{prints}
+
+\section{\texttt{std.toml}, \texttt{std.gzip} and \texttt{std.zip}}
+
+\begin{plain}
+toml.parse(source: str) -> Result[json.Json, String]
+toml.write(v: &json.Json) -> Result[String, String]
+gzip.pack(data: &Vec[u8]) -> Vec[u8]
+gzip.unpack(data: &Vec[u8], most: int = 1000000000)
+                                     -> Result[Vec[u8], String]
+zip.new() -> Zip      zip.open(data: Vec[u8]) -> Result[Zip, String]
+\end{plain}
+
+TOML is read into the values of |std.json|, so |json.text_at| finds things in it. A |Zip| has |add(name, &bytes)|, |bytes()|, |read(name)| and |extract(dir)|, which never writes outside of |dir|. |most| is how large the result may become, since a small file can unpack into a huge one.
+
+\section{\texttt{std.log}}
+
+\begin{plain}
+debug(message: str)    info(message: str)
+warn(message: str)     error(message: str)
+level(from: Level)     to_file(path: str) -> Result[bool, String]
+with(name: str, value: T) -> Logger
+\end{plain}
+
+Lines on the standard error output with the time and how serious they are. |with| adds a value to all lines of a |Logger|, and |as_json()| writes each line as JSON.
+
+\section{\texttt{std.term} and \texttt{std.signal}}
+
+\begin{plain}
+term.size() -> Option[Size]
+term.keys(screen: bool = false) -> Result[Keys, String]
+term.read_secret(question: str) -> Option[String]
+signal.catch()     signal.asked() -> bool     signal.wait()
+\end{plain}
+
+|Keys| gives the keys as they are pressed, with |next()|, or |within(ms)| to wait only so long. When it goes away, the terminal is as before. After |signal.catch()|, Ctrl+C no longer ends the program. |asked()| says whether somebody wants it to stop, and |wait()| waits for that.
+
+\section{\texttt{std.secret} and \texttt{std.bench}}
+
+\begin{plain}
+secret.bytes(n: int) -> Vec[u8]      secret.token(n: int = 32) -> String
+secret.below(n: int) -> int          secret.uuid() -> String
+secret.same(a: str, b: str) -> bool
+bench.hide(value: T) -> T            bench.time(run: &func()) -> Timing
+\end{plain}
+
+|std.secret| has random values nobody can guess, from the system. |same| compares two texts without the time it takes telling how much of them is equal. |std.bench| is for functions run by |nili bench|.
 
 \section{\texttt{std.c}}
 
@@ -553,7 +668,13 @@ nili run [file.nili] [arguments]       build and run
 nili build [file.nili] [-o program]    build
 nili check file.nili                   only check, -c does the same
 nili check --json file.nili            the errors as JSON
+nili build file.nili --target system   for windows, macos, linux or linux-arm
+nili build file.nili --lib             a library for C and Python
 nili test [--json] file.nili [name]    run its test_ functions
+nili test --coverage file.nili         and list the lines no test ran
+nili bench file.nili [name]            time its bench_ functions
+nili profile file.nili                 where the time goes
+nili debug file.nili                   run it in a debugger
 nili info file.nili 12:5               the type of what is at that place
 nili outline file.nili                 its declarations
 nili fmt files                         lay out source files
@@ -561,6 +682,7 @@ nili fmt --check files                 only say which would change
 nili lsp                               language server for editors
 nili mcp                               a server for coding agents
 nili docs [std.name]                   a short guide, or one module
+nili docs --html                       pages about your package
 nili new name                          a new project
 nili skill                             a guide for coding agents
 nili -l file.nili                      show the LLVM code

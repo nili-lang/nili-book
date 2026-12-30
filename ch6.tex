@@ -688,6 +688,33 @@ func main() {
 one 1
 \end{prints}
 
+A parameter can also be a number. It is written with |: int| behind its name, and in the code it is an |int| that can't change. That is how a type has an array of a size that each user picks:\index{generics!with numbers}
+
+\begin{program}
+struct Last[N: int] { items: [int; N], count: int }
+
+impl Last[N] {
+    func new() -> Last[N] { return Last { items: [0; N], count: 0 }; }
+    func add(mut self, x: int) {
+        self.items[self.count % N] = x;
+        self.count += 1;
+    }
+}
+
+func main() {
+    mut l: Last[3] = Last.new();
+    for x in 1..=5 {
+        l.add(x);
+    }
+    print(l.items, size_of(Last[3]));
+}
+\end{program}
+\begin{prints}
+[4, 5, 3] 32
+\end{prints}
+
+|Last[3]| and |Last[4]| are two types, and neither needs memory of its own from the system.
+
 What may such a function do with a |T|? It can move it, lend it, and store it, for that works with every type. It can't add two of them or compare them, since not every type can be added or compared. For this one has to ask, and that is where traits come in.
 
 \section{Traits}

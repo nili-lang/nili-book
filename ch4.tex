@@ -487,7 +487,7 @@ func main() {
 
 |each_line| knows how to go through the lines of a text, and knows nothing of counting. The closure knows how to count and nothing of lines. They are put together in one line of |main|.
 
-A closure does not copy the variables it uses. It works on the originals, so |count| and |longest| have their new values after the call. (The closure takes a |&String| and not a |str|, because a |String| is only lent by itself to a function the compiler can look into, and |action| may be any function.) That makes it a kind of reference, with a stricter limit: a closure can only be passed to a function, for a parameter of type |&func(...)|, and can't be kept.
+A closure does not copy the variables it uses. It works on the originals, so |count| and |longest| have their new values after the call. (The closure takes a |&String| and not a |str|, because a |String| is only lent by itself to a function the compiler can look into, and |action| may be any function.) That makes it a kind of reference, with a stricter limit: a closure can only be passed to a function, for a parameter of type |&func(...)|, and can't be kept as it is.
 A parameter of that type also accepts a plain function, so a library should ask for |&func| unless it has to store what it gets.
 
 Here is the function at the heart of the last section's table again, improved by a closure. It prints a table for any function and any range:
@@ -510,6 +510,28 @@ func main() {
    1     1.0500
    2     1.1025
    3     1.1576
+\end{prints}
+
+To keep a closure, put it into a box. |box(func...)| moves or copies what the function uses into the box, so it no longer depends on the variables around it. The type is |Box[func(...)]|, and such a value can be returned, stored in a structure or a list, and given to a thread:\index{closure!in a box}
+
+\begin{program}
+func adder(n: int) -> Box[func(int) -> int] {
+    return box(func(x: int) -> int { return x + n; });
+}
+
+func main() {
+    mut steps: Vec[Box[func(int) -> int]] = Vec.new();
+    for n in 1..=3 {
+        steps.push(adder(n * 10));
+    }
+    for s in steps {
+        print_inline(s(1), "");
+    }
+    print();
+}
+\end{program}
+\begin{prints}
+11 21 31
 \end{prints}
 
 \begin{exercise}{integrate}

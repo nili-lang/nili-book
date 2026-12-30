@@ -71,7 +71,7 @@ type:   int  uint  float  bool  char  str
 \end{plain}
 
 \subsection{Basic Types}
-|int| and |uint| have 64 bits, with and without a sign. |float| is a 64 bit IEEE floating point number. |i64|, |u64| and |f64| are other names for these three. |i8|, |i16|, |i32|, |u8|, |u16|, |u32| and |f32| are types of their own.
+|int| and |uint| have 64 bits, with and without a sign. |float| is a 64 bit IEEE floating point number. |i64|, |u64| and |f64| are other names for these three. |i8|, |i16|, |i32|, |u8|, |u16|, |u32| and |f32| are types of their own, and so are |i128| and |u128| with 128 bits, which C functions can't take.
 
 |bool| is |true| or |false|. A |char| is a Unicode code point, from 0 to |10ffff| without |d800| to |dfff|.
 
@@ -314,6 +314,8 @@ The item of |[x; n]| must be plain. Collections are made with |Vec.new()|, |Vec.
 
 A function without a name can use everything visible around it. If it uses local variables or parameters, it is a \emph{closure}. It works on the variables themselves, can only be passed for a parameter of type |&func(...)|, and can't move what it uses away. A |&func| parameter also accepts ordinary functions.\index{closure}
 
+|box(func...)| makes a |Box[func(...)]|, which owns what it uses: plain values are copied, others move into it. It can be stored and returned, is called like a function, and can be lent to a |&func| parameter. It can't be copied or compared.
+
 |async f(a)| starts the call on a thread of its own and gives a |thread.Task|. |f| is a function of the program or a module, without references among its parameters, and nothing it calls may use a mutable global. |await t| waits for the result. For a |Vec| of tasks it gives a |Vec| of all results. |await t?| is |(await t)?|.\index{async@\texttt{async}!rules}
 
 \subsection{Items, Slices, Fields}
@@ -394,9 +396,10 @@ pattern:  value   value..value   value..=value   name   _
           pattern | pattern      (pattern, pattern-list)
           Enum.variant           Enum.variant(pattern-list)
           Name { field, field: pattern, .. }
+          [pattern-list]         with one .. or ..name in it
 \end{plain}
 
-The arms are tried in order. Values are literals, which can be negative. A name fits everything and stands for the value. To compare with a variable, use a condition. All sides of a \Verb!|! give the same names. |..| leaves out the other fields of a structure. A pattern looks into a |Box| by itself.
+The arms are tried in order. Values are literals, which can be negative. A name fits everything and stands for the value. To compare with a variable, use a condition. All sides of a \Verb!|! give the same names. |..| leaves out the other fields of a structure, or any number of items of a list, and |..name| is a slice of these. A list without |..| must have as many items as there are patterns. A pattern looks into a |Box| by itself.
 
 On enums, structures and tuples, the arms must cover every value. An arm with a condition doesn't count for this. On numbers, |char|, |bool| and text, nothing happens if none fits, but as a value the |match| needs an arm that always does.
 

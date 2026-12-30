@@ -317,6 +317,8 @@ These cause a panic: an overflow, a division by zero, an index or slice outside 
 
 A panic can't be caught. It would be wrong to go on: something has just proved to be different from what the program assumed, and nobody knows what else is. It is far better to stop at the first sign than to write wrong numbers into a file for a year. In C, the same mistakes often don't stop the program, and that is worse.
 
+Threads are the one exception. A panic in a thread that was started with |async|, or in the work of a server for one of its visitors, ends only that thread. |await| then panics in turn, and |try_join()| gives |None|. What the thread worked on is lost, and what others share with it is left as it was. A web server answers 500 and goes on with the next visitor.\index{panic!in a thread}
+
 So which should one use? If the cause is outside the program, such as input, files, or other machines, return a |Result| or |Option|. If the cause can only be a mistake in the program, panic. The function |average| is a borderline case. Is calling it with an empty list a mistake? If so, it is right as it stands, though the message could be better. If
 empty lists are normal, it should return an |Option[int]|.
 
@@ -440,6 +442,20 @@ return max(min(a, b), min(max(a, b), c));
 
 A file with a |main| can hold tests too, and |nili test| leaves the |main| alone. In a project, |nili test| without a file runs the tests of all its files, and those of a |tests.nili| next to the main file. While working on one function it is enough to run its tests: |nili test median.nili equal| runs those with |equal| in their names. A test that takes longer than ten seconds is stopped and counts as failed. With |--json|, the results come out in a form that other programs can read; |nili check --json| does the same for the errors of the compiler.
 
+Which lines did no test ever run? |nili test --coverage median.nili| lists them after the results. It is a good way to find the case that was forgotten, but a line that ran is not yet a line that is right.\index{coverage}
+
+To measure how long something takes, write a function whose name begins with |bench_|. |nili bench| runs it often enough for a number that can be trusted:\index{nili bench@\texttt{nili bench}}
+
+\begin{plain}
+func bench_median() {
+    for n in 0..1000 {
+        bench.hide(median(n, 500, 1000 - n));
+    }
+}
+\end{plain}
+
+|hide|, from |std.bench|, keeps the optimizer from leaving out work whose result nobody uses. With |--json| the times can be kept in a file, and |--against=old.json| shows next to them what has changed.
+
 \begin{exercise}{testfirst}
 Write the tests for a function |roman(n: int) -> String|, which writes a number in Roman numerals, before writing the function. Which numbers must the tests try?
 \end{exercise}
@@ -512,6 +528,10 @@ Breakpoint 1, nili.gcd () at gcd.nili:3
 $1 = 21
 \end{plain}
 
-Here |gcd| has called itself three times before it reaches the line with the breakpoint. |next| goes on to the next line, |step| into a call, |continue| to the next breakpoint. The functions of a Nili program have |nili.| in front of their names in the debugger. A structure is printed with its fields. A string is an address and a length, so |print *s.ptr@s.len| shows the text of |s|. Use |-O0| for this: the optimizer moves code around and keeps variables in registers, and then the lines and variables no longer match what the debugger shows.
+Here |gcd| has called itself three times before it reaches the line with the breakpoint. |next| goes on to the next line, |step| into a call, |continue| to the next breakpoint. The functions of a Nili program have |nili.| in front of their names in the debugger. A structure is printed with its fields. Use |-O0| for this: the optimizer moves code around and keeps variables in registers, and then the lines and variables no longer match what the debugger shows.
+
+|nili debug gcd.nili| does all of that in one go: it builds the program, starts the debugger that is installed, and stops at the first line of |main|. It also teaches the debugger how text, lists, maps and enums look in Nili, so they are shown the way |print| writes them.\index{nili debug@\texttt{nili debug}}
+
+When a program is right but slow, |nili profile gcd.nili| runs it and says in which functions the time went. Look there before changing anything: it is seldom the place one had in mind.\index{nili profile@\texttt{nili profile}}
 
 A debugger is not the first tool to reach for. |dbg(x)| shows the value of |x| on the standard error output, with the line it stands in, and gives |x| back. So it can be put around any part of an expression without changing what the program does.\index{dbg@\texttt{dbg}} One of these in the right place, or a test that pins the mistake down, is often quicker, and stays useful after the bug is fixed.

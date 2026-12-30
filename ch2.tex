@@ -60,6 +60,8 @@ print(small, wide, size_of(u8), size_of(int));
 
 \noindent The operator-like function |size_of| gives the size of a type in bytes, as a |uint|.\index{size of@\texttt{size\_of}}
 
+When 64 bits are not enough, |i128| and |u128| have twice as many, for example for the product of two |int|s that is divided again right after. Whole numbers of any size, and numbers like 0.1 that are exact, are in the modules |std.big| and |std.decimal|.\index{i128@\texttt{i128}}
+
 \section{Constants}
 
 An integer constant is written as usual, |1234|. Underscores may separate groups of digits. A leading |0x| makes it

@@ -170,6 +170,31 @@ func main() {
 -. .. .-.. .. / ... --- ...
 \end{prints}
 
+The patterns of a |match| can also take a list apart. |[]| fits one with nothing in it, |["add", what]| one with two items of which the first is |"add"|, and |..| stands for any number of items. A name after it is a slice of them:\index{pattern!of a list}
+
+\begin{program}
+func run(line: str) -> String {
+    words = line.split(" ");
+    return match words {
+        ["add", a, b] => f"{parse_int(a).unwrap() + parse_int(b).unwrap()}",
+        ["say", first, ..rest] => f"{first} and {len(rest)} more",
+        [only] => f"what is {only}?",
+        _ => "too much for me".clone(),
+    };
+}
+
+func main() {
+    print(run("add 3 4"));
+    print(run("say hello to the seal"));
+    print(run("jump"));
+}
+\end{program}
+\begin{prints}
+7
+hello and 3 more
+what is jump?
+\end{prints}
+
 \begin{exercise}{unmorse}
 Write the function that goes the other way, from |"-. .. .-.. .."| to |"nili"|. The method |split| cuts a text at every blank.
 \end{exercise}

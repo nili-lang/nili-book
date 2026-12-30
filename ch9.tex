@@ -153,6 +153,25 @@ func main() {
 
 The type |extern func(*int, *int) -> i32| is the address of a function that C can call, and the name of an |extern func| is a value of it. |v.as_ptr()| is the address of the first item. The address inside a list is good only as long as the list isn't changed, for it may move when it grows. Here C uses it and is done before anything else happens.
 
+A file with such functions can also become a library for other languages. No |main| is needed:\index{library, for C and Python}
+
+\begin{plain}
+// adds two numbers
+extern func seal_add(a: int, b: int) -> int {
+    return a + b;
+}
+\end{plain}
+
+\begin{plain}
+$ nili build seal.nili -o libseal.so --lib
+$ python3
+>>> import ctypes
+>>> ctypes.CDLL("./libseal.so").seal_add(2, 3)
+5
+\end{plain}
+
+Next to the library lies |libseal.h|, which declares the functions for C, together with their structures and comments. On Windows the library is a |.dll|, on macOS a |.dylib|. A panic ends the whole program, also when it is written in Python, so what can go wrong for the caller should be given back as a value.
+
 \subsection{Whole Libraries}
 
 Copying declarations by hand is fine for three functions. A library like SQLite has hundreds, with structures and constants, and a single wrong field in one of them is enough for a crash that nobody can explain. |nili bind| reads the header files of the library and writes a module with all of it:\index{bind@\texttt{nili bind}}\index{C, whole libraries}
@@ -170,6 +189,16 @@ In C, a |union| is a structure whose fields all lie in the same place, so only o
 \begin{exercise}{cstrings}
 Declare the C functions |fopen|, |fputs| and |fclose|, and write a structure |File| with the methods |open|, |write| and |close| around them. What can a user of your structure still do wrong?
 \end{exercise}
+
+\section{Programs for Other Systems}
+
+A program for Windows can be made on Linux, and the other way around. Nothing else has to be installed for it:\index{target@\texttt{--target}}
+
+\begin{plain}
+$ nili build hello.nili -o hello --target windows
+\end{plain}
+
+This gives |hello.exe|. The other targets are |macos|, |linux| and |linux-arm|. Nili knows the functions of the C library of each system. Other C libraries must be there in the form that system uses, as an |.a| or |.o| file.
 
 \section{Raw Pointers}
 
